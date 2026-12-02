@@ -1,0 +1,18 @@
+[
+  {
+    "id": "start1",
+    "name": "Talia startowa I (do podmiany)",
+    "faction": "neutral",
+    "school": "fire",
+    "orb": "s_f2",
+    "cards": ["n_imp", "n_imp", "n_imp", "n_gargoyl", "n_gargoyl", "n_gargoyl", "n_furiat", "n_furiat", "n_furiat", "n_kamikaze", "n_kamikaze", "n_sukup", "n_sukup", "n_sukup", "s_f1", "s_f1", "s_f6", "s_f6", "s_f7", "s_f7"]
+  },
+  {
+    "id": "start2",
+    "name": "Talia startowa II (do podmiany)",
+    "faction": "neutral",
+    "school": "fire",
+    "orb": "s_f2",
+    "cards": ["n_imp", "n_imp", "n_imp", "n_gargoyl", "n_gargoyl", "n_gargoyl", "n_furiat", "n_furiat", "n_furiat", "n_kamikaze", "n_kamikaze", "n_sukup", "n_sukup", "n_sukup", "s_f1", "s_f1", "s_f6", "s_f6", "s_f7", "s_f7"]
+  }
+]

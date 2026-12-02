@@ -1,0 +1,18 @@
+{
+  "name": "kartyonline",
+  "version": "0.1.0",
+  "description": "Karciana gra online (wersja testowa, bez kont graczy)",
+  "main": "server/index.js",
+  "private": true,
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test test/engine.test.js test/fuzz.test.js test/server.test.js test/social.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Warianty ramek zaklęć</title>
+<style>
+  body { margin: 0; padding: 24px; background: #120c07; color: #f2e6c4; font-family: system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 18px; color: #f2c14e; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, 230px); gap: 22px; }
+  .item { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .item .lbl { font-size: 14px; font-weight: 700; color: #f2c14e; }
+  /* karta zaklęcia w mockupie: ciało + ramka-pierścień z wybraną teksturą */
+  .sc { position: relative; width: 200px; height: 286px; border-radius: 16px; background: linear-gradient(#1b2a36, #0a1118); box-shadow: 0 10px 24px #000c; }
+  .sc::before { content: ""; position: absolute; inset: -6px; border-radius: 22px; padding: 6px; pointer-events: none; z-index: 2;
+    background: var(--tex) center / cover; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  .sc .art { position: absolute; left: 12px; right: 12px; top: 12px; height: 130px; border-radius: 10px; background: url("/img/cards/s_f1.png") center 30% / cover; }
+  .sc .nm { position: absolute; left: 12px; right: 12px; top: 152px; text-align: center; font-weight: 800; font-size: 13px; color: #fff3c6; }
+  .sc .tx { position: absolute; left: 12px; right: 12px; top: 180px; bottom: 12px; border-radius: 10px; background: #0b1218; padding: 8px; font-size: 12px; text-align: center; color: #e8dcc0; display: flex; align-items: center; justify-content: center; }
+</style>
+</head>
+<body>
+<h1>Warianty ramek zaklęć (powiedz który numer)</h1>
+<div class="grid">
+  <div class="item"><div class="sc" style="--tex: url(/img/ramki/t1.png)"><div class="art"></div><div class="nm">Magiczny Pocisk</div><div class="tx">Zadaj 2 obrażenia.</div></div><div class="lbl">1 – runiczny kamień</div></div>
+  <div class="item"><div class="sc" style="--tex: url(/img/ramki/t2.png)"><div class="art"></div><div class="nm">Magiczny Pocisk</div><div class="tx">Zadaj 2 obrażenia.</div></div><div class="lbl">2 – patynowany brąz</div></div>
+  <div class="item"><div class="sc" style="--tex: url(/img/ramki/t3.png)"><div class="art"></div><div class="nm">Magiczny Pocisk</div><div class="tx">Zadaj 2 obrażenia.</div></div><div class="lbl">3 – obsydian ze złotem</div></div>
+  <div class="item"><div class="sc" style="--tex: url(/img/ramki/t4.png)"><div class="art"></div><div class="nm">Magiczny Pocisk</div><div class="tx">Zadaj 2 obrażenia.</div></div><div class="lbl">4 – splątane drewno</div></div>
+  <div class="item"><div class="sc" style="--tex: url(/img/ramki/t5.png)"><div class="art"></div><div class="nm">Magiczny Pocisk</div><div class="tx">Zadaj 2 obrażenia.</div></div><div class="lbl">5 – lodowy kryształ</div></div>
+  <div class="item"><div class="sc" style="--tex: url(/img/ramki/t6.png)"><div class="art"></div><div class="nm">Magiczny Pocisk</div><div class="tx">Zadaj 2 obrażenia.</div></div><div class="lbl">6 – lawa</div></div>
+  <div class="item"><div class="sc" style="--tex: url(/img/ramki/t7.png)"><div class="art"></div><div class="nm">Magiczny Pocisk</div><div class="tx">Zadaj 2 obrażenia.</div></div><div class="lbl">7 – ametyst</div></div>
+  <div class="item"><div class="sc" style="--tex: url(/img/ramki/t8.png)"><div class="art"></div><div class="nm">Magiczny Pocisk</div><div class="tx">Zadaj 2 obrażenia.</div></div><div class="lbl">8 – kość</div></div>
+  <div class="item"><div class="sc" style="--tex: url(/img/ramki/t9.png)"><div class="art"></div><div class="nm">Magiczny Pocisk</div><div class="tx">Zadaj 2 obrażenia.</div></div><div class="lbl">9 – gotycka filigrana</div></div>
+  <div class="item"><div class="sc" style="--tex: url(/img/ramki/t10.png)"><div class="art"></div><div class="nm">Magiczny Pocisk</div><div class="tx">Zadaj 2 obrażenia.</div></div><div class="lbl">10 – pergamin</div></div>
+  <div class="item"><div class="sc" style="--tex: url(/img/ramki/t11.png)"><div class="art"></div><div class="nm">Magiczny Pocisk</div><div class="tx">Zadaj 2 obrażenia.</div></div><div class="lbl">11 – pióra wiatru</div></div>
+  <div class="item"><div class="sc" style="--tex: url(/img/ramki/t12.png)"><div class="art"></div><div class="nm">Magiczny Pocisk</div><div class="tx">Zadaj 2 obrażenia.</div></div><div class="lbl">12 – burzowe chmury</div></div>
+</div>
+</body>
+</html>

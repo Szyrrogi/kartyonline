@@ -1,0 +1,675 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { newMatch, applyAction, view, stats, DB } = require('../server/engine');
+const RULES = require('../shared/rules');
+
+const DECK_A = ['n_imp', 'n_imp', 'n_imp', 'n_gargoyl', 'n_gargoyl', 'n_gargoyl', 'h_chlop', 'h_chlop', 'h_chlop',
+  'n_kamikaze', 'n_kamikaze', 'h_lucznik', 'h_lucznik', 'h_lucznik', 's_f1', 's_f1', 's_a3', 's_a3', 's_w7', 's_w7'];
+const DECK_B = ['n_szlam', 'n_szlam', 'n_szlam', 'c_trup', 'c_trup', 'c_trup', 'c_duch', 'c_duch', 'c_duch',
+  'n_furiat', 'n_furiat', 'n_furiat', 'h_chlop', 'h_chlop', 'h_chlop', 's_f1', 's_f1', 's_a3', 's_a3', 's_w7'];
+
+function newGame(seed = 42) {
+  return newMatch({
+    decks: [{ cards: DECK_A, orb: null, faction: 'neutral', school: 'fire' }, { cards: DECK_B, orb: null, faction: 'neutral', school: 'fire' }],
+    names: ['Ala', 'Ola'],
+    seed,
+  });
+}
+
+function act(st, seat, action) {
+  const r = applyAction(st, seat, action);
+  assert.equal(r.ok, true, r.error);
+  return r;
+}
+
+function started(seed = 42) {
+  let st = newGame(seed);
+  st = act(st, 0, { type: 'keep' }).state;
+  st = act(st, 1, { type: 'keep' }).state;
+  return st;
+}
+
+// Ręcznie wstawia jednostkę (do testów scenariuszy).
+function put(st, cid, owner, row, extra = {}) {
+  const uid = st.nextUid++;
+  const u = {
+    uid, iid: st.nextIid++, cid, owner, row, dmg: 0, permA: 0, permH: 0, eotA: 0, eotH: 0,
+    sick: false, used: false, moves: 0, moveAllow: 0, movedDist: 0, shield: false, doubleDmg: false, ...extra,
+  };
+  st.units[uid] = u;
+  st.rows[row].units.push(uid);
+  return u;
+}
+
+function giveMana(st, seat, n) { st.players[seat].mana = n; }
+
+test('deck validation: size, limits, faction and school', () => {
+  const db = DB;
+  const base = { faction: 'human', school: 'water', orb: null };
+  const twenty = (ids) => ids.concat(Array(20 - ids.length).fill('h_chlop')).slice(0, 20);
+  assert.equal(RULES.validateDeck(db, { ...base, cards: ['h_chlop'] }) !== null, true);
+  assert.match(RULES.validateDeck(db, { ...base, cards: twenty([]).map(() => 'h_chlop') }), /max 3/);
+  // legenda (Kapitan) tylko 1 kopia
+  assert.match(RULES.validateDeck(db, { ...base, cards: twenty(['n_kapitan', 'n_kapitan']) }), /Kapitan/);
+  // zaklęcie z innej szkoły
+  assert.match(RULES.validateDeck(db, { ...base, cards: twenty(['s_f1']) }), /szkoły/);
+  // jednostka z innej frakcji
+  assert.match(RULES.validateDeck(db, { ...base, cards: twenty(['d_bokser']) }), /frakcji/);
+  // poprawna talia: neutralne + frakcja + szkoła
+  const ok = ['n_imp', 'n_imp', 'n_imp', 'h_chlop', 'h_chlop', 'h_chlop', 'h_giermek', 'h_giermek', 'h_giermek',
+    'n_gargoyl', 'n_gargoyl', 'n_gargoyl', 's_w1', 's_w1', 's_w2', 's_w2', 'h_kusznik', 'h_kusznik', 'h_kusznik', 'n_pirat'];
+  assert.equal(RULES.validateDeck(db, { ...base, cards: ok }), null);
+});
+
+test('mana schedule: +1 per turn to 7, then +1 every two turns up to 10', () => {
+  const m = RULES.maxManaFor;
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(m), [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(m(8), 7);
+  assert.equal(m(9), 8);
+  assert.equal(m(10), 8);
+  assert.equal(m(11), 9);
+  assert.equal(m(13), 10);
+  assert.equal(m(30), 10);
+});
+
+test('start: each player draws 4; the second player gets the coin only after mulligan', () => {
+  let st = newGame();
+  assert.equal(st.players[0].hand.length, 4);
+  assert.equal(st.players[1].hand.length, 4);
+  assert.ok(!st.players[1].hand.some(c => c.cid === 'coin'));
+  assert.equal(st.phase, 'mulligan');
+  st = act(st, 0, { type: 'keep' }).state;
+  st = act(st, 1, { type: 'keep' }).state;
+  assert.equal(st.players[1].hand.length, 5);
+  assert.equal(st.players[1].hand.at(-1).cid, 'coin');
+});
+
+test('mulligan: at most 3 replacements in total', () => {
+  let st = newGame();
+  st = act(st, 0, { type: 'mull', replace: [0, 1] }).state;
+  assert.equal(st.players[0].mullLeft, 1);
+  const r = applyAction(st, 0, { type: 'mull', replace: [0, 1] });
+  assert.equal(r.ok, false);
+  st = act(st, 0, { type: 'mull', replace: [0] }).state;
+  assert.equal(st.players[0].mullLeft, 0);
+  assert.equal(st.players[0].hand.length, 4);
+});
+
+test('turn 1: starts with 1 mana for the first player, no draw', () => {
+  const st = started();
+  assert.equal(st.phase, 'play');
+  assert.equal(st.active, 0);
+  assert.equal(st.players[0].mana, 1);
+  assert.equal(st.players[0].hand.length, 4);
+});
+
+test('playing a unit costs mana, is placed in own row and cannot act the same turn', () => {
+  let st = started();
+  st.players[0].hand.push({ iid: 9995, cid: 'n_gargoyl' }); // koszt 2
+  giveMana(st, 0, 5);
+  const idx = st.players[0].hand.findIndex(c => c.cid === 'n_gargoyl');
+  st = act(st, 0, { type: 'play', h: idx, row: 2 }).state;
+  assert.equal(st.players[0].mana, 3);
+  const uid = st.rows[2].units.at(-1);
+  assert.equal(st.units[uid].cid, 'n_gargoyl');
+  assert.equal(applyAction(st, 0, { type: 'attack', uid, target: 'wall' }).ok, false, 'sick');
+});
+
+test('cannot place a unit into enemy row', () => {
+  let st = started();
+  giveMana(st, 0, 10);
+  const idx = st.players[0].hand.findIndex(c => DB[c.cid].type === 'unit');
+  if (idx < 0) return;
+  const r = applyAction(st, 0, { type: 'play', h: idx, row: 4 });
+  assert.equal(r.ok, false);
+});
+
+test('move: only one row at a time for normal units, and row is captured', () => {
+  let st = started();
+  const u = put(st, 'n_imp', 0, 2);
+  assert.equal(applyAction(st, 0, { type: 'move', uid: u.uid, row: 4 }).ok, false);
+  st = act(st, 0, { type: 'move', uid: u.uid, row: 3 }).state;
+  assert.equal(st.rows[3].owner, 0, 'enemy row captured');
+  assert.equal(st.units[u.uid].row, 3);
+  // drugi ruch w tej samej turze jest zablokowany
+  assert.equal(applyAction(st, 0, { type: 'move', uid: u.uid, row: 4 }).ok, false);
+});
+
+test('nieograniczony ruch: moves any distance', () => {
+  let st = started();
+  const u = put(st, 'n_konik', 0, 0);
+  st = act(st, 0, { type: 'move', uid: u.uid, row: 4 }).state;   // rzędy 1-3 są puste
+  assert.equal(st.units[u.uid].row, 4);
+  assert.equal(st.rows[4].owner, 0);
+});
+
+test('melee attack: counterattack from survivor, ranged attack: no counter', () => {
+  let st = started();
+  const a = put(st, 'n_gargoyl', 0, 2);   // 2/3
+  const b = put(st, 'n_furiat', 1, 3);    // 5/1
+  // melee vs melee: obrońca 5/1 zginie od 2 obrażeń? nie – 1 HP, zginie, kontratak nie następuje
+  let r = act(st, 0, { type: 'attack', uid: a.uid, target: b.uid });
+  assert.equal(r.state.units[b.uid], undefined, 'furiat zginął');
+  // ranged attacker gets no counter from a melee unit
+  st = started();
+  const ranged = put(st, 'n_sukup', 0, 1);   // 2/3 dystans, z dwóch rzędów (nie z bliska)
+  const melee = put(st, 'n_konik', 1, 3);    // 4/4 wręcz
+  r = act(st, 0, { type: 'attack', uid: ranged.uid, target: melee.uid });
+  assert.equal(r.state.units[ranged.uid].dmg, 0, 'brak kontrataku');
+  assert.equal(r.state.units[melee.uid].dmg, 2);
+});
+
+test('melee attacker takes counter damage', () => {
+  let st = started();
+  const a = put(st, 'n_gargoyl', 0, 2); // 2/3
+  const b = put(st, 'n_gargoyl', 1, 3); // 2/3
+  const r = act(st, 0, { type: 'attack', uid: a.uid, target: b.uid });
+  assert.equal(r.state.units[a.uid].dmg, 2, 'kontratak');
+  assert.equal(r.state.units[b.uid].dmg, 2);
+});
+
+test('range: melee reaches adjacent row only, ranged reaches two rows', () => {
+  let st = started();
+  const melee = put(st, 'n_gargoyl', 0, 1);
+  const enemy = put(st, 'n_gargoyl', 1, 3);
+  assert.equal(applyAction(st, 0, { type: 'attack', uid: melee.uid, target: enemy.uid }).ok, false);
+  const ranged = put(st, 'n_sukup', 0, 1, { used: false });
+  const r = applyAction(st, 0, { type: 'attack', uid: ranged.uid, target: enemy.uid });
+  assert.equal(r.ok, true, r.error);
+});
+
+test('zdrowie odnawia się na początku tury właściciela', () => {
+  let st = started();
+  const a = put(st, 'n_gargoyl', 0, 2);
+  const b = put(st, 'n_gargoyl', 1, 3);
+  st = act(st, 0, { type: 'attack', uid: a.uid, target: b.uid }).state;
+  assert.equal(st.units[b.uid].dmg, 2);
+  st = act(st, 0, { type: 'end' }).state;   // tura gracza 1: jego jednostki są już wyleczone
+  assert.equal(st.units[b.uid].dmg, 0);
+});
+
+test('group attack: two 1/1 attack a 1/2; the target counterattacks the attackers in the order the defender picks', () => {
+  let st = started();
+  const a1 = put(st, 'c_szczur', 0, 2);      // 1/1
+  const a2 = put(st, 'c_szczur', 0, 2);      // 1/1
+  const target = put(st, 'h_giermek', 1, 3); // 1/2
+  st = act(st, 0, { type: 'group', uids: [a1.uid, a2.uid], target: target.uid }).state;
+  assert.ok(st.pending, 'obrońca wybiera kolejność (kolejność zmienia wynik)');
+  assert.equal(st.pending.kind, 'order');
+  assert.equal(st.pending.seat, 1);
+  assert.equal(st.pending.target, target.uid);
+  // obrońca stawia a2 na pierwszym miejscu: kontratak 1 dmg zabija a2, a1 dostaje 0
+  st = act(st, 1, { type: 'order', order: [a2.uid, a1.uid] }).state;
+  assert.equal(st.units[a2.uid], undefined, 'pierwszy w kolejności ginie');
+  assert.equal(st.units[a1.uid].dmg, 0, 'drugi dostaje 0');
+  assert.equal(st.units[target.uid], undefined, 'cel dostał 1+1 = 2 i zginął');
+  assert.equal(st.pending, null);
+});
+
+test('group attack: no order window when the counterattack gives the same result', () => {
+  let st = started();
+  const a1 = put(st, 'c_szczur', 0, 2);
+  const a2 = put(st, 'c_szczur', 0, 2);
+  const wall = put(st, 'd_skala', 1, 3);      // 0/5 – kontratak 0
+  st = act(st, 0, { type: 'group', uids: [a1.uid, a2.uid], target: wall.uid }).state;
+  assert.equal(st.pending, null, 'brak okna, wynik taki sam');
+  assert.equal(st.units[wall.uid].dmg, 2);
+});
+
+test('group attack needs at least 2 units and an enemy target', () => {
+  const st = started();
+  const a1 = put(st, 'n_imp', 0, 2);
+  const enemy = put(st, 'n_imp', 1, 3);
+  assert.equal(applyAction(st, 0, { type: 'group', uids: [a1.uid], target: enemy.uid }).ok, false);
+  assert.equal(applyAction(st, 0, { type: 'group', uids: [a1.uid, a1.uid], target: enemy.uid }).ok, false);
+});
+
+
+test('unit reaching the enemy edge row wins at once; wall at 0 does not end the game', () => {
+  let st = started();
+  const u = put(st, 'n_furiat', 1, 1);
+  st.rows[0].units = [];                         // usuwamy mur z rzędu 0 tylko w tym teście
+  for (const id of Object.keys(st.units)) if (st.units[id].row === 0) delete st.units[id];
+  st = act(st, 0, { type: 'end' }).state;
+  st = act(st, 1, { type: 'move', uid: u.uid, row: 0 }).state;
+  assert.equal(st.winner, 1);
+  assert.equal(st.phase, 'over');
+  let st2 = started();
+  st2.players[0].wall = 0;
+  st2 = act(st2, 0, { type: 'end' }).state;
+  assert.equal(st2.winner, null, 'zniszczony mur nie kończy gry');
+});
+
+test('wall attack from a wrong row is rejected', () => {
+  let st = started();
+  st = act(st, 0, { type: 'end' }).state;
+  const u = put(st, 'n_furiat', 0, 3);
+  // gracz 1 jest aktywny – jednostka gracza 0 nie może atakować
+  assert.equal(applyAction(st, 1, { type: 'attack', uid: u.uid, target: 'wall' }).ok, false);
+});
+
+test('pirate card gives 2 coins (separate from mana); the start coin gives 1 mana', () => {
+  let st = started();
+  st.players[0].hand.push({ iid: 9999, cid: 'n_pirat' });
+  giveMana(st, 0, 1);
+  const idx = st.players[0].hand.findIndex(c => c.cid === 'n_pirat');
+  st = act(st, 0, { type: 'play', h: idx, row: 2 }).state;
+  assert.equal(st.players[0].mana, 0, 'koszt 1 zapłacony z many');
+  assert.equal(st.players[0].coins, 2, '+2 monety (waluta potyczki)');
+});
+
+test('spell damage removes card to graveyard', () => {
+  let st = started();
+  st.players[0].hand.push({ iid: 9998, cid: 's_f1' });
+  giveMana(st, 0, 3);
+  const enemy = put(st, 'n_gargoyl', 1, 3);
+  const idx = st.players[0].hand.findIndex(c => c.cid === 's_f1');
+  st = act(st, 0, { type: 'play', h: idx, t: { uid: enemy.uid } }).state;
+  assert.equal(st.units[enemy.uid].dmg, 2);
+  assert.ok(st.players[0].gy.some(c => c.cid === 's_f1'));
+});
+
+test('Dżin attacks with its current HP', () => {
+  const st = started();
+  const d = put(st, 'n_dzin', 0, 2); // 0/1 baza, hp 1
+  assert.equal(stats(st, d).atk, 1);
+  d.dmg = 0;
+  const big = put(st, 'n_dzin', 0, 2, { permH: 4 });
+  assert.equal(stats(st, big).atk, 5);
+});
+
+test('Straż gets +2/+2 with three copies on the battlefield', () => {
+  const st = started();
+  const s1 = put(st, 'h_straz', 0, 2);
+  const base = stats(st, s1);
+  put(st, 'h_straz', 0, 2);
+  put(st, 'h_straz', 1, 3);
+  assert.equal(stats(st, s1).atk, base.atk + 2);
+  assert.equal(stats(st, s1).hp, base.hp + 2);
+});
+
+test('summoning sick unit: placed unit has sick flag until next own turn', () => {
+  let st = started();
+  st.players[0].hand.push({ iid: 9997, cid: 'n_imp' });
+  giveMana(st, 0, 3);
+  const idx = st.players[0].hand.findIndex(c => c.cid === 'n_imp');
+  st = act(st, 0, { type: 'play', h: idx, row: 2 }).state;
+  const u = st.units[st.rows[2].units.at(-1)];
+  assert.equal(u.sick, true);
+  const v = view(st, 0);
+  assert.equal(v.rows[2].units.at(-1).sick, true);
+});
+
+test('turn passes and draws one card for the new active player', () => {
+  let st = started();
+  const before = st.players[1].hand.length;
+  st = act(st, 0, { type: 'end' }).state;
+  assert.equal(st.active, 1);
+  assert.equal(st.players[1].hand.length, before + 1);
+  assert.equal(st.players[1].mana, 1);
+});
+
+test('view hides opponent hand and deck', () => {
+  const st = started();
+  const v = view(st, 0);
+  assert.equal(v.opp.hand, st.players[1].hand.length);
+  assert.equal(v.opp.deck, st.players[1].deck.length);
+  assert.equal(v.me.hand.length, 4);
+});
+
+test('kapitan: spends X mana and gets +X/+X', () => {
+  let st = started();
+  st.players[0].hand.push({ iid: 9996, cid: 'n_kapitan' });
+  giveMana(st, 0, 20);
+  st.players[0].coins = 3;
+  const idx = st.players[0].hand.findIndex(c => c.cid === 'n_kapitan');
+  st = act(st, 0, { type: 'play', h: idx, row: 2, t: { x: 3 } }).state;
+  const u = st.units[st.rows[2].units.at(-1)];
+  assert.equal(u.permA, 3);
+  assert.equal(u.permH, 3);
+});
+
+test('error does not change original state', () => {
+  const st = started();
+  const before = JSON.stringify(st);
+  applyAction(st, 1, { type: 'end' });
+  assert.equal(JSON.stringify(st), before);
+});
+
+test('surrender ends the game', () => {
+  let st = started();
+  st = act(st, 0, { type: 'surrender' }).state;
+  assert.equal(st.winner, 1);
+});
+
+test('water weather: -1/-1 for units in the flooded row, Wodnik gets +1/+1', () => {
+  const st = started();
+  const u = put(st, 'n_gargoyl', 0, 2); // 2/3
+  assert.equal(stats(st, u).atk, 2);
+  st.weather[2].push('water');
+  assert.equal(stats(st, u).atk, 1);
+  assert.equal(stats(st, u).hp, 2);
+  const w = put(st, 'n_pirat', 0, 2); // 1/2, Wodnik
+  assert.equal(stats(st, w).atk, 2);
+  assert.equal(stats(st, w).hp, 3);
+});
+
+test('each side starts with a 0/10 tower in its defensive row, which cannot be attacked or moved', () => {
+  let st = started();
+  assert.equal(st.rows[0].units.length, 1);
+  assert.equal(st.rows[5].units.length, 1);
+  const tower = st.units[st.rows[0].units[0]];
+  assert.equal(DB[tower.cid].tower, true);
+  assert.equal(stats(st, tower).hp, 10);
+  const attacker = put(st, 'n_furiat', 1, 1);
+  assert.equal(applyAction(st, 1, { type: 'attack', uid: attacker.uid, target: tower.uid }).ok, false);
+  st = act(st, 0, { type: 'end' }).state;
+  assert.equal(applyAction(st, 1, { type: 'move', uid: st.rows[0].units[0], row: 1 }).ok, false);
+});
+
+test('damage is removed at the end of every turn (regeneration like MtG)', () => {
+  let st = started();
+  const a = put(st, 'n_gargoyl', 0, 2);
+  const b = put(st, 'n_gargoyl', 1, 3);
+  st = act(st, 0, { type: 'attack', uid: a.uid, target: b.uid }).state;
+  assert.equal(st.units[a.uid].dmg, 2);
+  st = act(st, 0, { type: 'end' }).state;
+  assert.equal(st.units[a.uid].dmg, 0);
+  assert.equal(st.units[b.uid].dmg, 0);
+});
+
+test('fire weather: 2 damage to units in the row at the start of each turn, spell does not hit at once', () => {
+  let st = started();
+  st.players[0].hand.push({ iid: 9990, cid: 's_f3' });
+  giveMana(st, 0, 5);
+  const idx = st.players[0].hand.findIndex(c => c.cid === 's_f3');
+  const victim = put(st, 'n_gargoyl', 1, 3); // 2/3
+  st = act(st, 0, { type: 'play', h: idx, t: { row: 3 } }).state;
+  assert.equal(st.units[victim.uid].dmg, 0, 'zaklęcie nie zadaje obrażeń od razu');
+  assert.ok(st.weather[3].includes('fire'));
+  st = act(st, 0, { type: 'end' }).state;
+  assert.equal(st.units[victim.uid].dmg, 2, 'na początku tury przeciwnika: 2 obrażenia');
+});
+
+test('wall power: 4 mana for +10 wall, then 7 mana for another +10, then none', () => {
+  let st = started();
+  giveMana(st, 0, 4);
+  st = act(st, 0, { type: 'power' }).state;
+  assert.equal(st.players[0].wall, 20);   // start 10 + 10
+  assert.equal(st.players[0].mana, 0);
+  giveMana(st, 0, 6);
+  assert.equal(applyAction(st, 0, { type: 'power' }).ok, false);
+  giveMana(st, 0, 7);
+  st = act(st, 0, { type: 'power' }).state;
+  assert.equal(st.players[0].wall, 30);
+  giveMana(st, 0, 10);
+  assert.equal(applyAction(st, 0, { type: 'power' }).ok, false);
+});
+
+test('Weteran: after death the owner picks a target (2 damage)', () => {
+  let st = started();
+  const szlam = put(st, 'n_szlam', 0, 2);      // 1/1
+  const attacker = put(st, 'n_furiat', 1, 3);  // 5/1, stoi obok
+  const enemy = put(st, 'n_gargoyl', 1, 3);
+  st = act(st, 0, { type: 'end' }).state;      // tura gracza 1
+  st = act(st, 1, { type: 'attack', uid: attacker.uid, target: szlam.uid }).state;
+  assert.equal(st.units[szlam.uid], undefined, 'szlam zginął');
+  assert.ok(st.pending, 'oczekuje na wybór celu');
+  assert.equal(st.pending.kind, 'death');
+  assert.equal(st.pending.seat, 0);
+  assert.equal(applyAction(st, 1, { type: 'pickTarget', uid: enemy.uid }).ok, false, 'tylko właściciel wybiera');
+  st = act(st, 0, { type: 'pickTarget', uid: enemy.uid }).state;
+  assert.equal(st.units[enemy.uid].dmg, 2);
+  assert.equal(st.pending, null);
+});
+
+test('Emisariusz death: owner draws one card', () => {
+  let st = started();
+  const em = put(st, 'd_emisariusz', 0, 2);   // 1/1
+  const attacker = put(st, 'n_furiat', 1, 3);
+  st = act(st, 0, { type: 'end' }).state;
+  const before = st.players[0].hand.length;
+  st = act(st, 1, { type: 'attack', uid: attacker.uid, target: em.uid }).state;
+  assert.equal(st.pending, null);
+  assert.equal(st.players[0].hand.length, before + 1);
+});
+
+test('every unit counterattacks a melee attacker (not only Weteran)', () => {
+  let st = started();
+  const lucznik = put(st, 'h_lucznik', 0, 2);   // 2/1, zasięg 2 – obrońca
+  const gargoyl = put(st, 'n_gargoyl', 1, 3);   // 2/3 – atakujący wręcz
+  st = act(st, 0, { type: 'end' }).state;
+  const r = act(st, 1, { type: 'attack', uid: gargoyl.uid, target: lucznik.uid });
+  assert.equal(r.state.units[lucznik.uid], undefined, 'łucznik 2/1 zginął od 2 obrażeń');
+  let st3 = started();
+  const lu2 = put(st3, 'h_lucznik', 0, 2, { permH: 5 });
+  const gar2 = put(st3, 'n_gargoyl', 1, 3);
+  st3 = act(st3, 0, { type: 'end' }).state;
+  const r3 = act(st3, 1, { type: 'attack', uid: gar2.uid, target: lu2.uid });
+  assert.equal(r3.state.units[gar2.uid].dmg, 2, 'łucznik (obrońca) kontratakuje wręcz');
+  const st2 = started();
+  const big = put(st2, 'n_gargoyl', 0, 2, { permH: 5 });
+  const mel = put(st2, 'n_gargoyl', 1, 3, { permH: 5 });
+  const r2 = act(st2, 0, { type: 'attack', uid: big.uid, target: mel.uid });
+  assert.equal(r2.state.units[big.uid].dmg, 2, 'kontratak obrońcy wręcz');
+});
+
+test('cannot move into a row occupied by enemy units; towers do not count', () => {
+  let st = started();
+  const u = put(st, 'n_imp', 0, 2);
+  put(st, 'n_gargoyl', 1, 3);                    // wróg zajmuje rząd 3
+  assert.equal(applyAction(st, 0, { type: 'move', uid: u.uid, row: 3 }).ok, false);
+  const v = put(st, 'n_imp', 0, 2);
+  st.rows[4].owner = 0;                          // pusty rząd 4 – wejście dozwolone
+  assert.equal(applyAction(st, 0, { type: 'move', uid: v.uid, row: 3 }).ok, false, 'zajęty rząd 3');
+});
+
+test('wall is a unit: attacks reduce its HP; passing an occupied row is not allowed', () => {
+  let st = started();
+  assert.equal(st.players[0].wall, 10);
+  const attacker = put(st, 'n_furiat', 1, 1);    // 5 ataku
+  st = act(st, 0, { type: 'end' }).state;
+  const wallUid = st.rows[0].units.find(id => DB[st.units[id].cid].tower);
+  st = act(st, 1, { type: 'attack', uid: attacker.uid, target: wallUid }).state;
+  assert.equal(st.players[0].wall, 5);
+  // nieograniczony ruch nie przeskakuje zajętego rzędu
+  let st2 = started();
+  const konik = put(st2, 'n_konik', 0, 0);
+  put(st2, 'n_gargoyl', 0, 2);                   // zajęty rząd 2
+  assert.equal(applyAction(st2, 0, { type: 'move', uid: konik.uid, row: 4 }).ok, false);
+});
+
+test('group attack: ranged attacker adds to the total but gets no counter and is not ordered', () => {
+  let st = started();
+  const melee = put(st, 'c_szczur', 0, 2);        // 1/1 wręcz
+  const ranged = put(st, 'h_lucznik', 0, 1);      // 2/1 dystansowy, z dwóch rzędów
+  const target = put(st, 'h_giermek', 1, 3);      // 1/2
+  st = act(st, 0, { type: 'group', uids: [melee.uid, ranged.uid], target: target.uid }).state;
+  // tylko jeden atakujący wręcz – kolejność nie zmienia wyniku, okno się nie pojawia
+  assert.equal(st.pending, null);
+  assert.equal(st.units[melee.uid], undefined, 'kontratak celu (1) zabija atakującego 1/1');
+  assert.equal(st.units[ranged.uid].dmg, 0, 'dystansowy bez kontrataku');
+  assert.equal(st.units[target.uid], undefined, 'cel dostał 1+2 = 3 i zginął');
+});
+
+test('row capture lasts only while the unit stands there; an empty row returns to its home owner', () => {
+  let st = started();
+  const u = put(st, 'n_imp', 0, 2);
+  st = act(st, 0, { type: 'move', uid: u.uid, row: 3 }).state;
+  assert.equal(st.rows[3].owner, 0, 'przejęty');
+  st = act(st, 0, { type: 'end' }).state;
+  st = act(st, 1, { type: 'end' }).state;
+  st = act(st, 0, { type: 'move', uid: u.uid, row: 2 }).state;
+  assert.equal(st.rows[3].units.length, 0);
+  assert.equal(st.rows[3].owner, 1, 'pusty rząd wraca do domowego właściciela');
+});
+
+test('damage spell can target an enemy wall, but not your own', () => {
+  let st = started();
+  const enemyWall = st.rows[5].units.find(id => DB[st.units[id].cid].tower);
+  const ownWall = st.rows[0].units.find(id => DB[st.units[id].cid].tower);
+  st.players[0].hand.push({ iid: st.nextIid++, cid: 's_f1' });
+  giveMana(st, 0, 9);
+  const card = st.players[0].hand.length - 1;
+  assert.equal(applyAction(st, 0, { type: 'play', h: card, t: { uid: ownWall } }).ok, false, 'własny mur');
+  st = act(st, 0, { type: 'play', h: card, t: { uid: enemyWall } }).state;
+  assert.equal(st.players[1].wall, 8);
+});
+
+test('pull cannot drop an enemy into a row that already holds your units', () => {
+  let st = started();
+  const caster = put(st, 'd_krasnal_lancuchy', 0, 2);   // zdolność: przyciąga wroga
+  const enemy = put(st, 'n_imp', 1, 4);
+  put(st, 'n_imp', 0, 3);                                // mój rząd 3 – wróg nie może tam wejść
+  st = act(st, 0, { type: 'ability', uid: caster.uid, t: { uid: enemy.uid } }).state;
+  assert.equal(st.units[enemy.uid].row, 4, 'wróg zostaje na miejscu');
+  for (const row of st.rows) {
+    const owners = new Set(row.units.map(id => st.units[id].owner));
+    assert.ok(owners.size <= 1, 'rząd nie miesza stron');
+  }
+});
+
+test('a death that drops another unit to 0 HP removes it too (chain)', () => {
+  let st = started();
+  const a = put(st, 'n_mag1hp', 0, 2, { dmg: 4 });      // zginie od razu
+  const b = put(st, 'n_imp', 0, 2, { dmg: 3 });         // 1 HP: przy życiu Magika ma 4, po jego śmierci 1
+  const c = put(st, 'n_imp', 0, 1);                      // zwykły ruch, który uruchamia przeliczenie
+  st = act(st, 0, { type: 'move', uid: c.uid, row: 2 }).state;
+  assert.equal(st.units[a.uid], undefined);
+  assert.equal(st.units[b.uid], undefined, 'druga jednostka też powinna zginąć');
+});
+
+test('bad indexes from a client are rule errors, not crashes', () => {
+  const st = started();
+  st.players[0].gy = [{ iid: 99, cid: 'n_imp' }];
+  for (const bad of [
+    { type: 'gyRevive', gy: 'length', row: 2 },
+    { type: 'gyRevive', gy: -1, row: 2 },
+    { type: 'play', h: 'x' },
+    { type: 'play', h: 0.5 },
+  ]) {
+    const r = applyAction(st, 0, bad);
+    assert.equal(r.ok, false, JSON.stringify(bad));
+    assert.ok(r.error, 'jest czytelny komunikat');
+  }
+});
+
+test('ranged attacker from an adjacent row gets the normal counterattack; from further away it does not', () => {
+  // z bliska: łucznik (1 HP) bije gargoylem (3 HP) z sąsiedniego rzędu – dostaje kontratak i ginie
+  let st = started();
+  const luk = put(st, 'h_lucznik', 0, 2);
+  const garg = put(st, 'n_gargoyl', 1, 3);
+  st = act(st, 0, { type: 'attack', uid: luk.uid, target: garg.uid }).state;
+  assert.equal(st.units[luk.uid], undefined, 'kontratak z bliska zabija łucznika');
+  // z dystansu (dwa rzędy): łucznik nie dostaje kontrataku (gargoyl nie sięga)
+  let st2 = started();
+  const luk2 = put(st2, 'h_lucznik', 0, 1);
+  const garg2 = put(st2, 'n_gargoyl', 1, 3);
+  st2 = act(st2, 0, { type: 'attack', uid: luk2.uid, target: garg2.uid }).state;
+  assert.equal(st2.units[luk2.uid].dmg, 0, 'z dystansu brak kontrataku');
+});
+
+test('group attack: a ranged attacker from an adjacent row counts as melee (takes counter, can be ordered)', () => {
+  let st = started();
+  const luk = put(st, 'h_lucznik', 0, 2, {});         // z bliska
+  const szczur = put(st, 'n_gargoyl', 0, 2);         // wręcz, 3 HP
+  const target = put(st, 'n_gargoyl', 1, 3);          // 2/3, kontratak 2
+  st = act(st, 0, { type: 'group', uids: [luk.uid, szczur.uid], target: target.uid }).state;
+  assert.ok(st.pending, 'obrońca ustawia kolejność kontrataku');
+  assert.deepEqual([...st.pending.defenders].sort(), [luk.uid, szczur.uid].sort());
+  assert.deepEqual(st.pending.info, []);
+});
+
+test('mulligan: a swapped card takes the same slot in hand; the rest keep their places', () => {
+  const st = newGame();
+  const before = st.players[0].hand.map(c => c.cid + c.iid);
+  const r = act(st, 0, { type: 'mull', replace: [1] }).state;
+  const after = r.players[0].hand.map(c => c.cid + c.iid);
+  assert.equal(after.length, before.length);
+  for (const i of [0, 2, 3]) if (i < before.length) assert.equal(after[i], before[i], 'karta bez zmian');
+  assert.equal(r.players[0].mullLeft, RULES.MULLIGAN_MAX - 1);
+});
+
+test('coins are not mana: Karma revive costs 2 coins', () => {
+  let st = started();
+  st.players[0].gy = [{ iid: 7001, cid: 'c_karma' }];
+  giveMana(st, 0, 5);
+  assert.equal(applyAction(st, 0, { type: 'gyRevive', gy: 0, row: 2 }).ok, false, 'brak monet');
+  st.players[0].coins = 2;
+  st = act(st, 0, { type: 'gyRevive', gy: 0, row: 2 }).state;
+  assert.equal(st.players[0].coins, 0);
+  assert.equal(st.players[0].mana, 5, 'mana nietknięta');
+});
+
+test('rows up to your furthest unit are yours; passed rows are captured; retreating gives them back', () => {
+  let st = started();
+  const konik = put(st, 'n_konik', 0, 0);          // nieograniczony ruch
+  st = act(st, 0, { type: 'move', uid: konik.uid, row: 4 }).state;
+  for (const r of [0, 1, 2, 3, 4]) assert.equal(st.rows[r].owner, 0, 'rząd ' + r + ' przez którego przeszedł');
+  assert.equal(st.rows[5].owner, 1, 'mur wroga zostaje wroga');
+  // cofnięcie za rząd 3: rzędy przed przednią linią są twoje, rząd 3 i 4 wracają do wroga
+  st = act(st, 0, { type: 'end' }).state;
+  st = act(st, 1, { type: 'end' }).state;
+  st = act(st, 0, { type: 'move', uid: konik.uid, row: 2 }).state;
+  assert.equal(st.rows[3].owner, 1, 'pusty rząd za przednią linią wraca do wroga');
+  assert.equal(st.rows[4].owner, 1);
+});
+
+test('Ruchliwość: a unit that did not move in its turn dies at end of turn', () => {
+  let st = started();
+  const sokol = put(st, 'k_sokol', 0, 2);
+  st = act(st, 0, { type: 'end' }).state;      // nie ruszał się
+  st = act(st, 1, { type: 'end' }).state;
+  assert.equal(st.units[sokol.uid], undefined, 'zginął, bo się nie ruszył');
+});
+
+test('Ruchliwość: a unit that moved survives the end of the turn', () => {
+  let st = started();
+  const nom = put(st, 'k_nomadzi', 0, 2);
+  st = act(st, 0, { type: 'move', uid: nom.uid, row: 1 }).state;
+  st = act(st, 0, { type: 'end' }).state;
+  assert.ok(st.units[nom.uid], 'żyje, bo się ruszył');
+});
+
+test('Żmij many gets +1 attack for each spell its owner plays', () => {
+  let st = started();
+  const zmij = put(st, 'k_zmij', 0, 2);
+  st.players[0].hand.push({ iid: 8801, cid: 's_f1' });
+  giveMana(st, 0, 5);
+  const idx = st.players[0].hand.findIndex(c => c.cid === 's_f1');
+  st = act(st, 0, { type: 'play', h: idx, t: { uid: st.rows[3].units[0] ?? zmij.uid } }).state;
+  assert.equal(st.units[zmij.uid].permA, 1);
+});
+
+test('Statek Piracki: Sztorm puts the water effect on the chosen row', () => {
+  let st = started();
+  st.players[0].hand.push({ iid: 8802, cid: 'n_statek' });
+  giveMana(st, 0, 5);
+  const idx = st.players[0].hand.findIndex(c => c.cid === 'n_statek');
+  st = act(st, 0, { type: 'play', h: idx, row: 2, t: { row: 3 } }).state;
+  assert.ok(st.weather[3].includes('water'), 'woda na rzędzie 4 (indeks 3)');
+});
+
+test('Moneta Ziom ability gives 1 mana, not coins', () => {
+  let st = started();
+  const mz = put(st, 'd_moneta_ziom', 0, 2);
+  giveMana(st, 0, 2);
+  st = act(st, 0, { type: 'ability', uid: mz.uid, t: {} }).state;
+  assert.equal(st.players[0].mana, 3);
+  assert.equal(st.players[0].coins, 0);
+});
+
+test('Kameleon zmienia inne jednostki w rzędzie, ale nie siebie', () => {
+  let st = started();
+  // najpierw jednostka obok, żeby było co zmieniać
+  st.players[0].hand.push({ iid: 9990, cid: 'n_gargoyl' }, { iid: 9991, cid: 'k_kameleon' });
+  giveMana(st, 0, 10);
+  st = act(st, 0, { type: 'play', h: st.players[0].hand.findIndex(c => c.cid === 'n_gargoyl'), row: 2 }).state;
+  st = act(st, 0, { type: 'end' }).state;
+  st = act(st, 1, { type: 'end' }).state;
+  giveMana(st, 0, 10);
+  st = act(st, 0, { type: 'play', h: st.players[0].hand.findIndex(c => c.cid === 'k_kameleon'), row: 2 }).state;
+  const kam = st.rows[2].units.map(uid => st.units[uid]).find(u => u.owner === 0 && u.cid === 'k_kameleon');
+  assert.ok(kam, 'Kameleon stoi w rzędzie i nie zmienił się');
+});

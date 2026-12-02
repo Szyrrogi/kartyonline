@@ -1,0 +1,1114 @@
+// Silnik gry: rzędy, mana, walka, efekty kart. Czysta logika, bez sieci.
+// Każda akcja działa na kopii stanu – błąd nie psuje meczu.
+'use strict';
+const CARDS = require('../shared/cards.json');
+const RULES = require('../shared/rules');
+
+const DB = {};
+for (const c of CARDS) DB[c.id] = c;
+
+const { ROWS, ROW_CAP, WALL_HP, HAND_MAX, START_HAND, MULLIGAN_MAX, ROW_TYPES, HOME_ROWS } = RULES;
+const CARD_OK = (c) => c && !c.hidden;
+
+class GameError extends Error {}
+function fail(msg) { throw new GameError(msg); }
+
+// ---------- pomocnicze ----------
+function rand(st) {
+  st.seed = (Math.imul(st.seed, 1664525) + 1013904223) >>> 0;
+  return st.seed / 4294967296;
+}
+function shuffle(st, arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rand(st) * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+function mkInst(st, cid) {
+  if (!DB[cid]) throw new Error('Nieznana karta ' + cid);
+  return { iid: st.nextIid++, cid };
+}
+const allUnits = (st) => Object.values(st.units);
+const isTower = (u) => !!DB[u.cid].tower;
+const unitsOf = (st, seat) => allUnits(st).filter(u => u.owner === seat && !isTower(u));
+const frontRow = (seat, row) => { const r = row + (seat === 0 ? 1 : -1); return r >= 0 && r < ROWS ? r : null; };
+const wallEdgeRow = (wallOwner) => (wallOwner === 0 ? 0 : ROWS - 1);
+
+function anyUnit(st, uid) { const u = st.units[uid]; if (!u || isTower(u)) fail('Brak takiej jednostki'); return u; }
+function ownUnit(st, seat, uid) { const u = anyUnit(st, uid); if (u.owner !== seat) fail('To nie jest Twoja jednostka'); return u; }
+// Cel obrażeń z karty: jednostka dowolna albo wrogi mur. Własnego muru nie da się zranić.
+function damageTarget(st, seat, uid) {
+  const u = st.units[uid];
+  if (u && isTower(u)) { if (u.owner === seat) fail('Nie możesz zadawać obrażeń własnemu murowi'); return u; }
+  return anyUnit(st, uid);
+}
+function enemyUnit(st, seat, uid) { const u = anyUnit(st, uid); if (u.owner === seat) fail('Cel musi być wrogiem'); return u; }
+// Wróg: jednostka albo mur wroga (dla kart zadających obrażenia).
+function enemyTarget(st, seat, uid) { const u = damageTarget(st, seat, uid); if (u.owner === seat) fail('Cel musi być wrogiem'); return u; }
+function friendUnit(st, seat, uid) { const u = anyUnit(st, uid); if (u.owner !== seat) fail('Cel musi być Twoją jednostką'); return u; }
+function checkAct(u) {
+  if (u.sick) fail('Jednostka zagrana w tej turze może działać dopiero w następnej');
+  if (u.used) fail('Ta jednostka już działała w tej turze');
+}
+function log(st, text) { st.log.push(text); if (st.log.length > 300) st.log.shift(); }
+function addWeather(st, r, kind) { if (!st.weather[r].includes(kind)) st.weather[r].push(kind); }
+function payCoins(p, x) {
+  if (x > 0) { if (p.coins < x) fail('Za mało monet'); p.coins -= x; }
+}
+function payMana(p, x) {
+  if (x > 0) { if (p.mana < x) fail('Za mało many'); p.mana -= x; }
+}
+function removeFromRow(st, u) {
+  const list = st.rows[u.row].units;
+  const i = list.indexOf(u.uid);
+  if (i >= 0) list.splice(i, 1);
+}
+function deleteUnit(st, u) { removeFromRow(st, u); delete st.units[u.uid]; }
+
+// Właściciel rzędu wynika z tego, kto w nim stoi. Gdy rząd się opróżnia (zagrożenie minęło),
+// przejęcie znika i rząd wraca do domowego właściciela (rzędy 1-3 gracz 0, 4-6 gracz 1).
+// Gracz 0 zajmuje rzędy od swojego muru (0) do swojej najdalszej jednostki; gracz 1 analogicznie od dołu.
+// Rząd z jednostkami należy do ich właściciela. Pusty rząd za przednią linią wraca do domowego właściciela.
+function homeOwner(r) { return HOME_ROWS[0].includes(r) ? 0 : 1; }
+function refreshRowOwners(st) {
+  let front0 = -1, front1 = ROWS;
+  for (const u of allUnits(st)) {
+    if (u.owner === 0) front0 = Math.max(front0, u.row);
+    else front1 = Math.min(front1, u.row);
+  }
+  for (let r = 0; r < ROWS; r++) {
+    const first = st.rows[r].units.map(id => st.units[id]).find(Boolean);
+    if (first) st.rows[r].owner = first.owner;
+    else if (r <= front0) st.rows[r].owner = 0;
+    else if (r >= front1) st.rows[r].owner = 1;
+    else st.rows[r].owner = homeOwner(r);
+  }
+}
+
+// Przesunięcie bez przejmowania rzędu (efekty wymuszone).
+function relocate(st, u, to) {
+  if (isTower(u)) return false;
+  if (to < 0 || to >= ROWS || to === u.row) return false;
+  if (st.rows[to].units.length >= ROW_CAP) return false;
+  // rząd nie może mieszać stron: obcy (także mur wroga) blokuje wejście
+  if (st.rows[to].units.some(id => st.units[id] && st.units[id].owner !== u.owner)) return false;
+  removeFromRow(st, u);
+  st.rows[to].units.push(u.uid);
+  u.row = to;
+  return true;
+}
+
+function mkUnit(st, inst, owner, row, pos) {
+  const u = {
+    uid: st.nextUid++, iid: inst.iid, cid: inst.cid, owner, row,
+    dmg: 0, permA: 0, permH: 0, eotA: 0, eotH: 0,
+    sick: true, used: false, moves: 0, moveAllow: 0, movedDist: 0,
+    shield: false, doubleDmg: false,
+  };
+  st.units[u.uid] = u;
+  const list = st.rows[row].units;
+  const at = pos == null ? list.length : Math.max(0, Math.min(pos, list.length));
+  list.splice(at, 0, u.uid);
+  return u;
+}
+
+// Wstawia kartę na pole bitwy gracza. Przy strict=true zły rząd to błąd, inaczej szuka wolnego.
+function summonAt(st, seat, inst, row, ev, strict = false) {
+  const ok = (r) => r != null && r >= 0 && r < ROWS && st.rows[r].owner === seat && st.rows[r].units.length < ROW_CAP;
+  let r = null;
+  if (ok(row)) r = row;
+  else if (strict) fail('Nie możesz tu wystawić jednostki (rząd nie jest Twój albo jest pełny)');
+  else { for (let i = 0; i < ROWS; i++) if (ok(i)) { r = i; break; } }
+  if (r == null) return null;
+  const u = mkUnit(st, inst, seat, r);
+  if (ev) ev.push({ k: 'summon', uid: u.uid, cid: u.cid, seat });
+  return u;
+}
+
+function drawCards(st, seat, n, ev) {
+  const p = st.players[seat];
+  for (let i = 0; i < n; i++) {
+    if (!p.deck.length) {
+      p.fatigue++;
+      p.wall -= p.fatigue;
+      if (ev) ev.push({ k: 'wall', seat, n: p.fatigue, why: 'zmęczenie' });
+      continue;
+    }
+    const c = p.deck.pop();
+    if (p.hand.length >= HAND_MAX) { p.gy.push(c); if (ev) ev.push({ k: 'burn', seat, cid: c.cid }); }
+    else p.hand.push(c);
+  }
+}
+
+// Zdjęcie jednostek z cmentarza (wskrzeszanie). Zwraca wybrane instancje.
+function takeFromGy(st, seat, idxs, pred, max) {
+  const p = st.players[seat];
+  const list = Array.isArray(idxs) ? idxs : (idxs == null ? [] : [idxs]);
+  if (!list.length) fail('Wybierz kartę z cmentarza');
+  if (list.length > max) fail(`Można wybrać najwyżej ${max}`);
+  const picks = [];
+  for (const i of list) {
+    if (!Number.isInteger(i) || i < 0) fail('Nie ma takiej karty na cmentarzu');
+    const inst = p.gy[i];
+    if (!inst) fail('Nie ma takiej karty na cmentarzu');
+    const c = DB[inst.cid];
+    if (c.type !== 'unit' || !pred(c)) fail(`${c.name} nie spełnia warunku`);
+    if (picks.includes(inst)) fail('Ta sama karta wybrana dwa razy');
+    picks.push(inst);
+  }
+  p.gy = p.gy.filter(x => !picks.includes(x));
+  return picks;
+}
+
+function bounceToHand(st, u, ev) {
+  const p = st.players[u.owner];
+  deleteUnit(st, u);
+  const inst = { iid: u.iid, cid: u.cid };
+  if (p.hand.length >= HAND_MAX) p.gy.push(inst); else p.hand.push(inst);
+  if (ev) ev.push({ k: 'bounce', uid: u.uid, cid: u.cid, seat: u.owner });
+}
+
+function discardInst(st, seat, inst, ev) {
+  if (DB[inst.cid].fx === 'posag') {
+    const u = summonAt(st, seat, inst, null, ev, false);
+    if (u) { log(st, `${st.players[seat].name}: Posąg wraca na pole bitwy`); return; }
+  }
+  st.players[seat].gy.push(inst);
+}
+
+// ---------- statystyki (z bonusami) ----------
+function stats(st, u) {
+  const c = DB[u.cid];
+  if (c.tower) { const w = st.players[u.owner].wall; return { atk: 0, hp: Math.max(10, w), cur: w,  ranged: false, range: 1, moveAny: false, multi: 1, immuneRanged: true, rycerz: false, kontratak: false, skoczek: false }; }
+  const seat = u.owner, row = u.row;
+  const all = allUnits(st);
+  let baseHp = c.hp;
+  let bonA = 0, bonH = 0;
+  const res = {
+    ranged: !!c.ranged, range: 1, moveAny: !!c.moveAny, multi: c.multi || 1,
+    immuneRanged: false, rycerz: false, kontratak: false, skoczek: c.fx === 'skoczek',
+  };
+  if (baseHp === 1 && all.some(x => x.owner === seat && DB[x.cid].fx === 'mag1hp')) baseHp = 4;
+
+  const count = (pred) => all.filter(x => x.uid !== u.uid && pred(x)).length;
+  switch (c.fx) {
+    case 'nomadzi': { const n = count(x => DB[x.cid].faction === 'nomad'); bonA += 2 * n; bonH += 2 * n; break; }
+    case 'sokol': { const n = count(x => x.cid === u.cid); bonA += 2 * n; break; }
+    case 'straz': { if (all.filter(x => x.cid === u.cid).length >= 3) { bonA += 2; bonH += 2; } break; }
+    case 'krasnalHome': if (HOME_ROWS[seat].includes(row)) { bonA += 1; bonH += 1; } break;
+    case 'asasyn': if (HOME_ROWS[1 - seat].includes(row)) { bonA += 1; bonH += 1; } break;
+    case 'krasnalDef': if (ROW_TYPES[row] === 'def') { bonA += 4; bonH += 4; } break;
+    case 'wsparcie': if (ROW_TYPES[row] === 'sup') res.ranged = true; break;
+    case 'wampirPusty': if (st.players[seat].hand.length === 0) { bonA += 2; bonH += 2; } break;
+    case 'smok': if (st.active !== seat) bonA += 2; break;
+    case 'kon': bonA += u.movedDist; break;
+    case 'mantykora': if (!all.some(x => x.uid !== u.uid && x.row === row && !isTower(x))) { bonA += 2; bonH += 2; } break;
+    case 'niemag': if (!towerInst(st, seat)) bonA += 3; break;
+    case 'rycerz': res.rycerz = true; break;
+    case 'duch': res.immuneRanged = true; break;
+    case 'kontratak': res.kontratak = true; break;
+
+    default: break;
+  }
+  // Aury innych jednostek
+  for (const x of all) {
+    if (x.uid === u.uid || x.owner !== seat) continue;
+    const cx = DB[x.cid];
+    if (cx.fx === 'buff' && c.cost <= 1) { bonA += 1; bonH += 1; }
+    if (cx.fx === 'suport' && x.row === row) bonH += 1;
+  }
+
+  let hpMax = baseHp + u.permH + u.eotH + bonH;
+  let atk = c.atk + u.permA + u.eotA + bonA;
+  if (st.weather[row] && st.weather[row].includes('water')) { const d = c.wodnik ? 1 : -1; atk += d; hpMax += d; } // woda: -1/-1 (Wodnik: +1/+1)
+  if (c.fx === 'dzin') atk = (hpMax - u.dmg) + u.permA + u.eotA;
+  res.range = (res.ranged ? 2 : 1) + (c.fx === 'zasieg' ? 1 : 0);
+  res.atk = Math.max(0, atk);
+  res.hp = hpMax;
+  res.cur = hpMax - u.dmg;
+  return res;
+}
+
+function costOf(st, seat, cid) {
+  const c = DB[cid];
+  let cost = c.cost;
+  if (c.fx === 'koxCost') cost -= unitsOf(st, seat).length;
+  return Math.max(0, cost);
+}
+
+function taktykOn(st, seat) {
+  return allUnits(st).some(x => x.owner === seat && DB[x.cid].fx === 'taktyk');
+}
+
+// ---------- zadawanie obrażeń ----------
+function dealDamage(st, uid, n, opts, ev) {
+  const u = st.units[uid];
+  if (!u || n <= 0) return 0;
+  if (isTower(u)) { // mur: obrażenia zmniejszają punkty muru właściciela
+    const w = st.players[u.owner];
+    const take = Math.min(n, Math.max(0, w.wall));
+    w.wall -= take;
+    if (ev && take > 0) ev.push({ k: 'wall', seat: u.owner, n: take });
+    return take;
+  }
+  if (u.shield) { u.shield = false; if (ev) ev.push({ k: 'shield', uid }); return 0; }
+  const s = stats(st, u);
+  if (opts.ranged && s.immuneRanged) return 0;
+  let d = n;
+  if (opts.ranged && s.rycerz) d = Math.max(0, d - 1);
+  if (u.doubleDmg) d *= 2;
+  u.dmg += d;
+  if (ev) ev.push({ k: 'dmg', uid, n: d });
+  return d;
+}
+
+// Weteran: efekt po śmierci. Dobór karty od razu, obrażenia – wybiera właściciel (kolejka).
+function removeDead(st, ev) {
+  for (let guard = 0; guard < 50; guard++) {
+    const dead = allUnits(st).filter(u => !isTower(u) && stats(st, u).cur <= 0);
+    if (!dead.length) return;
+    removeDeadOnce(st, ev, dead);
+  }
+}
+function removeDeadOnce(st, ev, dead) {
+  for (const u of dead) {
+    deleteUnit(st, u);
+    st.players[u.owner].gy.push({ iid: u.iid, cid: u.cid });
+    if (ev) ev.push({ k: 'die', uid: u.uid, cid: u.cid, seat: u.owner });
+    log(st, `Ginie: ${DB[u.cid].name}`);
+    const fx = DB[u.cid].fx;
+    if (fx === 'weteranDraw1') drawCards(st, u.owner, 1, ev);
+    if (fx === 'weteranDmg2') { st.deathQueue = st.deathQueue || []; st.deathQueue.push({ seat: u.owner, dmg: 2 }); }
+  }
+}
+// Jeśli nie ma oczekującej decyzji, właściciel zmarłego Weterana wybiera cel.
+function processDeathQueue(st) {
+  st.deathQueue = st.deathQueue || [];
+  if (st.pending) return;
+  const targets = allUnits(st).filter(u => !isTower(u));
+  if (!targets.length) { st.deathQueue = []; return; }
+  if (!st.deathQueue.length) return;
+  const d = st.deathQueue.shift();
+  st.pending = { kind: 'death', seat: d.seat, dmg: d.dmg, defenders: [] };
+  log(st, `Weteran ${st.players[d.seat].name} wybiera cel (${d.dmg} obrażeń)`);
+}
+function pickTarget(st, seat, uid, ev) {
+  if (st.pending && st.pending.kind === 'elem' && st.pending.seat === seat) {
+    const pe = st.pending;
+    if (!pe.cands.includes(uid)) fail('Nie możesz wybrać tego celu');
+    const t = anyUnit(st, uid);
+    if (pe.el === 'ogien') { dealDamage(st, t.uid, pe.x, {}, ev); log(st, `Żywiołak ognia: ${DB[t.cid].name} dostaje ${pe.x} obrażeń`); }
+    else { bounceToHand(st, t, ev); log(st, `Żywiołak powietrza: ${DB[t.cid].name} wraca do ręki`); }
+    st.pending = null;
+    return;
+  }
+  if (!st.pending || st.pending.kind !== 'death' || st.pending.seat !== seat) fail('Nie wybierasz teraz celu');
+  const t = anyUnit(st, uid);
+  dealDamage(st, t.uid, st.pending.dmg, {}, ev);
+  log(st, `Weteran: ${DB[t.cid].name} dostaje ${st.pending.dmg} obrażeń`);
+  st.pending = null;
+}
+
+function checkWin(st) {
+  if (st.winner != null) return;
+  // Jednostka, która dociera do skrajnego rzędu wroga (jego mur), kończy grę od razu.
+  for (const u of allUnits(st)) {
+    if (isTower(u)) continue;
+    if (u.row === wallEdgeRow(1 - u.owner)) {
+      st.winner = u.owner;
+      st.phase = 'over';
+      log(st, `${DB[u.cid].name} dociera do muru ${st.players[1 - u.owner].name} – koniec gry`);
+      return;
+    }
+  }
+  // Zniszczony mur NIE kończy gry: wygrywa się tylko wejściem na skrajny rząd przeciwnika (albo poddaniem).
+}
+
+// ---------- tworzenie meczu ----------
+// decks: [{cards:[cid x20], orb: cid|null, faction, school}, ...]
+function newMatch({ decks, names, seed = Date.now() }) {
+  const st = {
+    seed: (seed >>> 0) || 1, nextIid: 1, nextUid: 1,
+    active: 0, turnNo: 0, phase: 'mulligan', winner: null, pending: null,
+    rows: [], units: {}, weather: [], players: [], log: [],
+  };
+  for (let r = 0; r < ROWS; r++) {
+    st.rows.push({ owner: r < 3 ? 0 : 1, units: [] });
+    st.weather.push([]);
+  }
+  for (let s = 0; s < 2; s++) {
+    const d = decks[s];
+    const deck = shuffle(st, d.cards.map(cid => mkInst(st, cid)));
+    st.players.push({
+      name: names[s], deck, hand: [], gy: [], mana: 0, coins: 0, maxMana: 0, turns: 0,
+      wall: WALL_HP, fatigue: 0, mullLeft: MULLIGAN_MAX, keep: false,
+      orb: d.orb || null, faction: d.faction, school: d.school, powerStage: 0,
+    });
+  }
+  for (let s = 0; s < 2; s++) {
+    drawCards(st, s, START_HAND);
+    const d = decks[s];
+    if (d.orb) {
+      const o = mkInst(st, d.orb);
+      o.orb = true;
+      st.players[s].hand.push(o);
+    }
+  }
+  // Drugi gracz (nie zaczynający) dostaje monetę: +1 mana.
+  // Wieże obrony (0/10) na rzędach obrony obu graczy – stoją do końca gry.
+  for (let s = 0; s < 2; s++) { const t = mkUnit(st, mkInst(st, 'x_wieza'), s, s === 0 ? 0 : ROWS - 1); t.sick = false; }
+  log(st, 'Start: mulligan (wymiana kart)');
+  return st;
+}
+
+// ---------- tura ----------
+function beginTurn(st, ev) {
+  const s = st.active, p = st.players[s];
+  st.turnNo++;
+  p.turns++;
+  p.maxMana = RULES.maxManaFor(p.turns);
+  p.mana = p.maxMana;
+  for (const u of unitsOf(st, s)) {
+    u.sick = false;
+    u.used = false;
+    u.moves = 0;
+    u.moveAllow = 0;
+    u.movedDist = 0;
+  }
+  if (st.turnNo > 1) drawCards(st, s, 1, ev);
+  if (allUnits(st).some(u => u.owner === s && DB[u.cid].fx === 'adept')) refillTower(st, s);
+  for (let r = 0; r < ROWS; r++) {
+    if (st.weather[r].includes('fire')) {
+      for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2, {}, ev);
+    }
+  }
+  // Kamikaze (arkusz): na początku tury swojego właściciela zadaje 3 obrażenia w swoim rzędzie i w rzędzie przed sobą.
+  for (const u of [...unitsOf(st, s)]) {
+    if (DB[u.cid].fx !== 'kamikaze') continue;
+    for (const r of [u.row, frontRow(s, u.row)]) {
+      if (r == null) continue;
+      for (const id of [...st.rows[r].units]) dealDamage(st, id, 3, {}, ev);
+    }
+  }
+  st.phase = 'play';
+  log(st, `Tura ${p.name} (tura ${p.turns}, mana ${p.mana})`);
+  if (ev) ev.push({ k: 'turn', seat: s });
+}
+
+function endTurn(st, seat, ev) {
+  for (const u of allUnits(st)) { u.eotA = 0; u.eotH = 0; u.doubleDmg = false; u.dmg = 0; } // regeneracja na końcu tury (jak w MtG)
+  for (const u of unitsOf(st, seat)) if (DB[u.cid].fx === 'energomanta' && st.units[u.uid]) castTowerRandom(st, seat, ev);
+  for (const u of unitsOf(st, seat)) {
+    if (DB[u.cid].ruch && !u.sick && u.moves === 0) { u.dmg = 99999; log(st, `${DB[u.cid].name} nie ruszyła się i ginie`); }
+  }
+  log(st, `Koniec tury: ${st.players[seat].name}`);
+  st.active = 1 - seat;
+  st.pending = null;
+  beginTurn(st, ev);
+}
+
+// ---------- akcje ----------
+function mulligan(st, seat, replace) {
+  const p = st.players[seat];
+  if (st.phase !== 'mulligan' || p.keep) fail('Teraz nie ma wymiany kart');
+  const list = Array.isArray(replace) ? replace : [];
+  if (list.length > p.mullLeft) fail('Brak wymian');
+  const uniq = [...new Set(list)];
+  if (uniq.length !== list.length) fail('Ta sama karta dwa razy');
+  for (const i of uniq) {
+    if (!Number.isInteger(i) || !p.hand[i] || p.hand[i].orb) fail('Tej karty nie można wymienić');
+  }
+  const back = uniq.map(i => p.hand[i]);
+  p.deck.push(...back);
+  shuffle(st, p.deck);
+  for (const i of uniq) p.hand[i] = p.deck.pop();   // nowa karta na miejsce wymienionej
+  p.mullLeft -= back.length;
+}
+
+function keep(st, seat, ev) {
+  const p = st.players[seat];
+  if (st.phase !== 'mulligan') fail('Mulligan już zakończony');
+  p.keep = true;
+  if (st.players.every(x => x.keep)) {
+    // Moneta dla drugiego gracza dopiero po mulliganie (nie do wymiany).
+    st.players[1].hand.push(mkInst(st, 'coin'));
+    st.phase = 'play';
+    st.active = 0;
+    st.turnNo = 0;
+    beginTurn(st, ev);
+  }
+}
+
+function play(st, seat, a, ev) {
+  if (st.phase !== 'play' || st.active !== seat) fail('Teraz nie jest Twoja tura');
+  if (st.pending) fail('Czekamy na decyzję przeciwnika');
+  const p = st.players[seat];
+  const h = a.h;
+  const inst = Number.isInteger(h) ? p.hand[h] : null;
+  if (!inst) fail('Brak takiej karty w ręce');
+  const def = DB[inst.cid];
+  const cost = costOf(st, seat, inst.cid);
+  if (p.mana < cost) fail('Za mało many');
+  p.mana -= cost;
+  p.hand.splice(h, 1);
+  const t = a.t || {};
+
+  if (def.type === 'unit') {
+    const row = a.row;
+    if (!Number.isInteger(row) || row < 0 || row >= ROWS || st.rows[row].owner !== seat) fail('Jednostkę możesz wystawić tylko w swoim rzędzie');
+    if (st.rows[row].units.length >= ROW_CAP) fail('Ten rząd jest pełny');
+    const u = mkUnit(st, inst, seat, row, a.pos);
+    if (ev) ev.push({ k: 'play', uid: u.uid, cid: u.cid, seat });
+    log(st, `${p.name} zagrywa ${def.name}`);
+    if (def.trig === 'play' && def.fx) {
+      const times = taktykOn(st, seat) ? 2 : 1;
+      for (let i = 0; i < times; i++) runFx(st, seat, def.fx, { t, uid: u.uid }, ev);
+    }
+  } else {
+    log(st, `${p.name} używa zaklęcia ${def.name}`);
+    if (ev) ev.push({ k: 'spell', cid: inst.cid, seat });
+    runFx(st, seat, def.fx, { t }, ev);
+    if (!def.hidden) p.gy.push(inst);
+    for (const x of allUnits(st)) if (x.owner === seat && DB[x.cid].fx === 'zmij') x.permA += 1;
+  }
+}
+
+// Żywioły (arkusz): X = koszt = atak = zdrowie. Przywoływane przez Małego maga (losowy, X=1) i Żywiolubca (żywioł szkoły talii, X=3).
+const ELEMS = ['woda', 'ogien', 'ziemia', 'powietrze'];
+const ELEM_BY_SCHOOL = { water: 'woda', fire: 'ogien', earth: 'ziemia', air: 'powietrze' };
+const srcRow = (st, ctx) => { const u = ctx && ctx.uid != null ? st.units[ctx.uid] : null; return u ? u.row : null; };
+// Losowa jednostka (nie ukryta) o zadanym koszcie.
+function randomUnitOfCost(st, cost) {
+  const pool = Object.values(DB).filter(c => c.type === 'unit' && !c.hidden && !c.tower && c.cost === cost);
+  if (!pool.length) return null;
+  return pool[Math.floor(rand(st) * pool.length)];
+}
+function summonElemental(st, seat, x, element, row, ev) {
+  const el = element || ELEMS[Math.floor(rand(st) * ELEMS.length)];
+  const cid = 'e_' + el + '_' + x;
+  if (!DB[cid]) return null;
+  const u = summonAt(st, seat, { iid: st.nextIid++, cid }, row, ev, false);
+  if (u) elemArrive(st, seat, u, x, ev);
+  return u;
+}
+// Cel efektu żywiołaka wybiera gracz, który go przywołał (pending 'elem').
+function setElemPending(st, seat, el, x, cands) {
+  if (st.pending) { // nie powinno się zdarzyć (jedno przywołanie na akcję) – wybierz losowo
+    const v = cands[Math.floor(rand(st) * cands.length)];
+    if (el === 'ogien') dealDamage(st, v.uid, x, {}, null); else bounceToHand(st, v, null);
+    return;
+  }
+  st.pending = { kind: 'elem', seat, el, x, cands: cands.map(v => v.uid) };
+  log(st, `${st.players[seat].name} wybiera cel żywiołaka (${el === 'ogien' ? x + ' obrażeń' : 'cofnięcie'})`);
+}
+// Efekt "Położenie" żywiołaka.
+function elemArrive(st, seat, u, x, ev) {
+  const p = st.players[seat], o = st.players[1 - seat];
+  const el = DB[u.cid].fx.slice(4);
+  if (el === 'woda') {
+    const before = p.wall;
+    p.wall += x; // mur leczy się bez górnego limitu
+    log(st, `Żywiołak wody: mur ${before} → ${p.wall}`);
+    return;
+  }
+  if (el === 'ogien') {
+    const foes = allUnits(st).filter(v => v.owner !== seat && !isTower(v));
+    if (foes.length) setElemPending(st, seat, 'ogien', x, foes);
+    else { o.wall -= x; if (ev) ev.push({ k: 'wall', seat: 1 - seat, n: x }); }
+    return;
+  }
+  if (el === 'ziemia') {
+    const ok = p.gy.map((inst, k) => ({ inst, k })).filter(({ inst }) => DB[inst.cid].type === 'unit' && !DB[inst.cid].hidden && DB[inst.cid].cost <= x);
+    if (ok.length) {
+      const pick = ok[Math.floor(rand(st) * ok.length)];
+      p.gy.splice(pick.k, 1);
+      summonAt(st, seat, { iid: pick.inst.iid, cid: pick.inst.cid }, u.row, ev, false);
+    }
+    return;
+  }
+  if (el === 'powietrze') {
+    const ok = allUnits(st).filter(v => v.owner !== seat && !isTower(v) && DB[v.cid].cost <= x);
+    if (ok.length) setElemPending(st, seat, 'powietrze', x, ok);
+  }
+}
+
+// Zaklęcie w wieży magi (karta z flagą orb w ręce) albo null.
+function towerInst(st, seat) { return st.players[seat].hand.find(i => i.orb) || null; }
+// Uzupełnia pustą wieżę zaklęciem z talii tej samej szkoły (Adept).
+function refillTower(st, seat) {
+  const p = st.players[seat];
+  if (towerInst(st, seat)) return;
+  const idx = p.deck.findIndex(i => DB[i.cid].type === 'spell' && !DB[i.cid].hidden && DB[i.cid].school === p.school);
+  if (idx < 0) return;
+  const [inst] = p.deck.splice(idx, 1);
+  inst.orb = true;
+  if (p.hand.length < HAND_MAX) p.hand.push(inst); else p.gy.push(inst);
+}
+// Moc zaklęć: każdy Poszukiwacz kul rzucającego zwiększa liczby w zaklęciach o 1.
+function spellPower(st, seat) { return allUnits(st).filter(u => u.owner === seat && DB[u.cid].fx === 'poszukiwacz').length; }
+// Zagłada (Kapłan): poziom rośnie przy każdym rzuceniu; k ciosów po k obrażeń w losowe jednostki wroga.
+function zaglada(st, seat, ev) {
+  const o = st.players[1 - seat];
+  o.zaglada = (o.zaglada || 0) + 1;
+  const k = o.zaglada;
+  log(st, `Zagłada ${k} na ${o.name}`);
+  for (let i = 0; i < k; i++) {
+    const foes = allUnits(st).filter(v => v.owner === 1 - seat && !isTower(v));
+    if (foes.length) dealDamage(st, foes[Math.floor(rand(st) * foes.length)].uid, k, {}, ev);
+    else { o.wall -= k; if (ev) ev.push({ k: 'wall', seat: 1 - seat, n: k }); }
+  }
+}
+// Losowy cel dla zaklęcia w wieży (Energomanta). Próbujemy kilku celów; nieudany rzut nie zmienia stanu.
+function castTowerRandom(st, seat, ev) {
+  const inst = towerInst(st, seat);
+  if (!inst) return;
+  const fx = DB[inst.cid].fx;
+  const units = allUnits(st);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const snap = structuredClone(st);
+    const pick = units.length ? units[Math.floor(rand(st) * units.length)] : null;
+    const t = { uid: pick ? pick.uid : undefined, row: Math.floor(rand(st) * ROWS), x: 0, gy: 0, gys: [0], uids: units.slice(0, 2).map(u => u.uid) };
+    try { runFx(st, seat, fx, { t }, ev); return; } catch (e) { Object.assign(st, snap); }
+  }
+}
+
+function runFx(st, seat, fx, ctx, ev) {
+  const p = st.players[seat];
+  const o = st.players[1 - seat];
+  const t = ctx.t || {};
+  switch (fx) {
+    case 'pirat': p.coins += 2; break;
+    case 'coin': p.mana += 1; break;
+    case 'armata': {
+      const x = Math.max(0, t.x | 0);
+      payCoins(p, x);
+      const tg = enemyTarget(st, seat, t.uid);
+      dealDamage(st, tg.uid, x, {}, ev);
+      break;
+    }
+    case 'kapitan': {
+      const x = Math.max(0, t.x | 0);
+      payCoins(p, x);
+      const u = st.units[ctx.uid];
+      u.permA += x; u.permH += x;
+      break;
+    }
+    case 'reveal3': {
+      const cards = o.deck.slice(-3).reverse().map(c => c.cid);
+      if (ev) ev.push({ k: 'reveal', seat, cards });
+      break;
+    }
+    case 'hpEot3': anyUnit(st, t.uid).eotH += 3; break;
+    case 'hpEot4Friend': friendUnit(st, seat, t.uid).eotH += 4; break;
+    case 'plus4atk': friendUnit(st, seat, t.uid).eotA += 4; break;
+    case 'bounceAny': bounceToHand(st, anyUnit(st, t.uid), ev); break;
+    case 'bounceFriend': {
+      if (t.uid == null) break;
+      bounceToHand(st, friendUnit(st, seat, t.uid), ev);
+      break;
+    }
+    case 'dmgUnit2': dealDamage(st, damageTarget(st, seat, t.uid).uid, 2 + spellPower(st, seat), {}, ev); break;
+    case 'dmgUnit9': dealDamage(st, damageTarget(st, seat, t.uid).uid, 9 + spellPower(st, seat), {}, ev); break;
+    case 'draw1': drawCards(st, seat, 1, ev); break;
+    case 'draw2': drawCards(st, seat, 2, ev); break;
+    case 'mill2':
+      for (let i = 0; i < 2; i++) { const c = o.deck.pop(); if (c) o.gy.push(c); }
+      break;
+    case 'discardOwn': {
+      if (!p.hand.length) break;
+      const i = t.h;
+      if (!Number.isInteger(i) || !p.hand[i]) fail('Wybierz kartę z ręki do odrzucenia');
+      const [c] = p.hand.splice(i, 1);
+      discardInst(st, seat, c, ev);
+      break;
+    }
+    case 'raise2': {
+      const [inst] = takeFromGy(st, seat, [t.gy], c => c.cost <= 2, 1);
+      summonAt(st, seat, inst, t.row, ev, true);
+      break;
+    }
+    case 'raise6': {
+      const [inst] = takeFromGy(st, seat, [t.gy], c => c.cost <= 6, 1);
+      summonAt(st, seat, inst, t.row, ev, true);
+      break;
+    }
+    case 'raiseMany': {
+      const picks = takeFromGy(st, seat, t.gys || [], c => c.cost <= 1, 5);
+      for (const inst of picks) summonAt(st, seat, inst, t.row, ev, false);
+      break;
+    }
+    case 'push2': {
+      const dir = seat === 0 ? 1 : -1;
+      for (const uid of (t.uids || []).slice(0, 2)) {
+        const u = enemyUnit(st, seat, uid);
+        relocate(st, u, u.row + dir);
+      }
+      break;
+    }
+    case 'destroyRanged': {
+      const u = enemyUnit(st, seat, t.uid);
+      if (!stats(st, u).ranged) fail('Wybierz jednostkę z atakiem z dystansu');
+      u.dmg = 99999;
+      break;
+    }
+    case 'waterRow': case 'sztorm': {
+      const r = t.row;
+      if (!Number.isInteger(r) || !(r >= 1 && r <= 4)) fail('Efekt wody kładziemy na rzędzie wsparcia lub ataku');
+      addWeather(st, r, 'water');
+      break;
+    }
+    case 'shield': friendUnit(st, seat, t.uid).shield = true; break;
+    case 'evolve': { // Ewoluuj: jednostka zamienia się w losową o koszcie o 1 większym
+      const u = friendUnit(st, seat, t.uid);
+      const pick = randomUnitOfCost(st, DB[u.cid].cost + 1);
+      if (!pick) fail('Brak jednostki o koszcie ' + (DB[u.cid].cost + 1));
+      u.cid = pick.id;
+      break;
+    }
+    case 'moveFriend': {
+      const u = friendUnit(st, seat, t.uid);
+      const r = t.row;
+      if (!Number.isInteger(r) || r < 0 || r >= ROWS || st.rows[r].owner !== seat) fail('Przenieś do swojego rzędu');
+      if (r === u.row) fail('Jednostka już stoi w tym rzędzie');
+      if (!relocate(st, u, r)) fail('Rząd jest pełny');
+      break;
+    }
+    case 'drawToOpp':
+      while (p.hand.length < o.hand.length && p.hand.length < HAND_MAX && p.deck.length) drawCards(st, seat, 1, ev);
+      break;
+    case 'zywiol1': summonElemental(st, seat, 1, null, srcRow(st, ctx), ev); break;
+    case 'hazard': { // Hazardzista: przyzywa losową jednostkę o koszcie równym zaklęciu w wieży
+      const inst = towerInst(st, seat);
+      if (!inst) break;
+      const pick = randomUnitOfCost(st, DB[inst.cid].cost);
+      if (pick) summonAt(st, seat, { iid: st.nextIid++, cid: pick.id }, srcRow(st, ctx), ev, false);
+      break;
+    }
+    case 'szczurzy': // Szczurzy Lord: przyzywa 4 szczury 1/1
+      for (let i = 0; i < 4; i++) summonAt(st, seat, { iid: st.nextIid++, cid: 'c_szczur' }, srcRow(st, ctx), ev, false);
+      break;
+    case 'chimera': { const u = friendUnit(st, seat, t.uid); u.permA += 3; u.permH += 3; break; }
+    case 'jaskolka': { // Jaskółka: jeśli masz w ręce anioła, dostaje +1/+1
+      const u0 = ctx.uid != null ? st.units[ctx.uid] : null;
+      if (u0 && p.hand.some(i => i.cid === 'h_aniol' || i.cid === 'h_archaniol')) { u0.permA += 1; u0.permH += 1; }
+      break;
+    }
+    case 'kaplan': if (p.hand.some(i => i.cid === 'h_aniol' || i.cid === 'h_archaniol')) zaglada(st, seat, ev); break;
+    case 'adept': refillTower(st, seat); break;
+    case 'zwierciadlo': { // Zwierciadlany Strażnik: przyzywa swoją kopię
+      const u0 = ctx.uid != null ? st.units[ctx.uid] : null;
+      if (u0) summonAt(st, seat, { iid: st.nextIid++, cid: u0.cid }, u0.row, ev, false);
+      break;
+    }
+    case 'kameleon': { // Kameleon: wszystkie jednostki w jego rzędzie zmieniają się w losowe o koszcie +1
+      const row = srcRow(st, ctx);
+      if (row == null) break;
+      for (const id of [...st.rows[row].units]) {
+        const v = st.units[id];
+        if (!v || isTower(v)) continue;
+        if (ctx && v.uid === ctx.uid) continue; // Kameleon nie zmienia samego siebie
+        const pick = randomUnitOfCost(st, DB[v.cid].cost + 1);
+        if (pick) v.cid = pick.id;
+      }
+      break;
+    }
+    case 'zywiol3': summonElemental(st, seat, 3, ELEM_BY_SCHOOL[p.school] || null, srcRow(st, ctx), ev); break;
+    case 'summonRandom4': {
+      const pool = Object.values(DB).filter(c => c.type === 'unit' && c.cost === 4 && CARD_OK(c));
+      const c = pool[Math.floor(rand(st) * pool.length)];
+      summonAt(st, seat, { iid: st.nextIid++, cid: c.id }, t.row, ev, true);
+      break;
+    }
+    case 'floodAll': for (let r = 0; r < ROWS; r++) addWeather(st, r, 'water'); break;
+    case 'wallHeal5': p.wall += 5 + spellPower(st, seat); break;
+    case 'doubleDmg': anyUnit(st, t.uid).doubleDmg = true; break;
+    case 'forceAttack': {
+      const row = st.rows[t.row];
+      if (!row || row.units.length < 2) fail('Potrzeba dwóch jednostek w tym rzędzie');
+      const a = st.units[row.units[0]], b = st.units[row.units[1]];
+      dealDamage(st, b.uid, stats(st, a).atk, {}, ev);
+      break;
+    }
+    case 'wallDmgGY': o.wall -= p.gy.length; if (ev) ev.push({ k: 'wall', seat: 1 - seat, n: p.gy.length }); break;
+    case 'dmgRow2': {
+      const r = t.row;
+      if (!Number.isInteger(r) || r < 0 || r >= ROWS) fail('Wybierz rząd');
+      for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2, {}, ev);
+      break;
+    }
+    case 'fireRow': {
+      const r = t.row;
+      if (!Number.isInteger(r) || !(r >= 1 && r <= 4)) fail('Ogień kładziemy na rzędzie wsparcia lub ataku');
+      addWeather(st, r, 'fire');
+      break;
+    }
+    case 'sacrifice': {
+      const u = friendUnit(st, seat, t.uid);
+      u.dmg = 99999;
+      drawCards(st, seat, 2, ev);
+      break;
+    }
+    case 'atk4': anyUnit(st, t.uid).permA += 4; break;
+    case 'dmgAll7': for (const u of allUnits(st)) dealDamage(st, u.uid, 7 + spellPower(st, seat), {}, ev); break;
+    case 'extraMove': friendUnit(st, seat, t.uid).moveAllow += 1; break;
+    case 'clearWeather': st.weather = st.weather.map(() => []); break;
+    case 'retreatRow': shiftRow(st, seat, t.row, seat === 0 ? -1 : 1); break;
+    case 'advanceRow': shiftRow(st, seat, t.row, seat === 0 ? 1 : -1); break;
+    case 'summonDeck3': {
+      const picks = [];
+      for (const inst of [...p.deck].reverse()) { // od wierzchu talii (koniec tablicy)
+        if (picks.length >= 3) break;
+        if (DB[inst.cid].type === 'unit' && DB[inst.cid].cost === 2) picks.push(inst);
+      }
+      p.deck = p.deck.filter(x => !picks.includes(x));
+      for (const inst of picks) summonAt(st, seat, inst, t.row, ev, false);
+      break;
+    }
+    case 'pullEnemy': {
+      const u = enemyUnit(st, seat, t.uid);
+      const caster = st.units[ctx.uid];
+      const dir = Math.sign(caster.row - u.row);
+      if (dir) relocate(st, u, u.row + dir);
+      break;
+    }
+    case 'monetaZiom': p.mana += 1; break;
+    case 'archaniol': {
+      const [inst] = takeFromGy(st, seat, [t.gy], c => c.cost <= 5, 1);
+      summonAt(st, seat, inst, t.row, ev, true);
+      break;
+    }
+    case 'wskres': {
+      const picks = takeFromGy(st, seat, t.gys || [], c => c.cost <= 1, 2);
+      for (const inst of picks) summonAt(st, seat, inst, t.row, ev, false);
+      break;
+    }
+    case 'karma': break;
+    case null: case undefined: case 'none': break;
+    default: break; // efekty pasywne są liczone w stats()
+  }
+}
+
+function shiftRow(st, seat, r, dir) {
+  if (!Number.isInteger(r) || r < 0 || r >= ROWS) fail('Wybierz rząd');
+  for (const uid of [...st.rows[r].units]) {
+    const u = st.units[uid];
+    if (u) relocate(st, u, u.row + dir);
+  }
+}
+
+function move(st, seat, uid, to, ev) {
+  if (st.phase !== 'play' || st.active !== seat) fail('Teraz nie jest Twoja tura');
+  if (st.pending) fail('Czekamy na decyzję przeciwnika');
+  const u = ownUnit(st, seat, uid);
+  if (u.sick) fail('Jednostka zagrana w tej turze może się ruszyć dopiero w następnej');
+  const s = stats(st, u);
+  if (!Number.isInteger(to) || to < 0 || to >= ROWS || to === u.row) fail('Zły rząd');
+  const d = Math.abs(to - u.row);
+  if (!s.moveAny && d !== 1) fail('Można ruszyć tylko o 1 rząd');
+  if (u.moves >= 1 + u.moveAllow) fail('Ta jednostka już się ruszyła w tej turze');
+  const target = st.rows[to];
+  if (target.units.length >= ROW_CAP) fail('Ten rząd jest pełny');
+  // Zajęty rząd (są w nim wrogie jednostki) nie może zostać wejściem wroga. Wieże się nie liczą.
+  // Wróg blokuje rząd, ale mur wroga na skrajnym rzędzie nie: wejście na ostatni rząd kończy grę.
+  if (target.units.some(id => st.units[id].owner !== seat && !isTower(st.units[id]))) fail('Rząd jest zajęty przez wrogie jednostki');
+  // nieograniczony ruch nie może przeskakiwać zajętych rzędów
+  for (let r = Math.min(u.row, to) + 1; r < Math.max(u.row, to); r++) {
+    if (st.rows[r].units.length) fail('Nie można ominąć zajętego rzędu');
+  }
+  const from = u.row;
+  removeFromRow(st, u);
+  target.units.push(u.uid);
+  u.row = to;
+  u.moves++;
+  u.movedDist += d;
+  if (ev) ev.push({ k: 'move', uid: u.uid, from, to, seat });
+  if (DB[u.cid].fx === 'skoczek') st.players[seat].coins += 1;
+}
+
+function attack(st, seat, uid, target, ev) {
+  if (st.phase !== 'play' || st.active !== seat) fail('Teraz nie jest Twoja tura');
+  if (st.pending) fail('Czekamy na decyzję przeciwnika');
+  const a = ownUnit(st, seat, uid);
+  checkAct(a);
+  const sa = stats(st, a);
+  if (target === 'wall') {
+    const wallOwner = 1 - seat;
+    if (a.row !== wallEdgeRow(wallOwner)) fail('Mur można zaatakować tylko z jego rzędu przy murze');
+    st.players[wallOwner].wall -= sa.atk;
+    const tower = st.rows[wallEdgeRow(wallOwner)].units.map(id => st.units[id]).find(x => x && isTower(x));
+    if (ev) { ev.push({ k: 'attack', from: a.uid, to: tower ? tower.uid : null, ranged: sa.ranged }); ev.push({ k: 'wall', seat: wallOwner, n: sa.atk }); }
+    log(st, `${DB[a.cid].name} uderza w mur (${sa.atk})`);
+    a.used = true;
+    return;
+  }
+  const t = st.units[target];
+  if (!t || t.owner === seat) fail('Cel musi być wrogiem');
+  if (Math.abs(a.row - t.row) > sa.range) fail('Cel poza zasięgiem');
+  if (ev) ev.push({ k: 'attack', from: a.uid, to: t.uid, ranged: sa.ranged });
+  // Walka jest jednoczesna (jak w Hearthstone): kontratak przychodzi nawet wtedy, gdy cel ginie od ciosu.
+  const alive = stats(st, t).cur > 0; // cel żył na początku wymiany
+  dealDamage(st, t.uid, sa.atk, { ranged: sa.ranged }, ev);
+  if (stats(st, t).cur <= 0 && DB[a.cid].fx === 'pozeracz') { a.permA += 1; a.permH += 1; }
+  log(st, `${DB[a.cid].name} atakuje ${DB[t.cid].name} (${sa.atk})`);
+  const st2 = stats(st, t);
+  const reach = Math.abs(a.row - t.row) <= st2.range;
+  // Strzelec z bliska (sąsiedni rząd) walczy jak wręcz – dostaje kontratak. Z dalszej odległości – nie.
+  const close = Math.abs(a.row - t.row) <= 1;
+  // Kontratak: melee dostaje odpowiedź, dystansowy – tylko przy Kontrataku strzeleckim.
+  if (alive && reach && (!sa.ranged || close || st2.kontratak)) {
+    if (ev) ev.push({ k: 'attack', from: t.uid, to: a.uid, ranged: st2.ranged, counter: true });
+    dealDamage(st, a.uid, st2.atk, { ranged: st2.ranged }, ev);
+    if (stats(st, a).cur <= 0 && DB[t.cid].fx === 'pozeracz') { t.permA += 1; t.permH += 1; }
+  }
+  a.used = true;
+}
+
+// Atak grupowy: obrońca wybiera kolejność, a obrażenia idą w tej kolejności z przelewem nadmiaru.
+// Atak grupowy: kilku atakujących uderza w jeden cel. Obrażenia atakujących sumują się w cel.
+// Cel kontratakuje swoim atakiem: obrażenia idą na atakujących w kolejności wybranej przez
+// obrońcę (przeciwnika), nadmiar przechodzi na kolejnych. Gdy kolejność nie zmienia wyniku,
+// okno wyboru jest pomijane.
+function group(st, seat, uids, targetUid, ev) {
+  if (st.phase !== 'play' || st.active !== seat) fail('Teraz nie jest Twoja tura');
+  if (st.pending) fail('Czekamy na decyzję przeciwnika');
+  if (!Array.isArray(uids) || uids.length < 2) fail('Atak grupowy: zaznacz co najmniej 2 jednostki');
+  if (new Set(uids).size !== uids.length) fail('Ta sama jednostka dwa razy');
+  const t = st.units[targetUid];
+  if (!t || t.owner === seat) fail('Atak grupowy: wybierz wrogą jednostkę');
+  const attackers = uids.map(id => ownUnit(st, seat, id));
+  for (const a of attackers) {
+    checkAct(a);
+    if (Math.abs(a.row - t.row) > stats(st, a).range) fail('Jedna z jednostek jest poza zasięgiem');
+  }
+  for (const a of attackers) a.used = true;
+  const ids = attackers.map(a => a.uid);
+  if (ev) for (const a of attackers) ev.push({ k: 'attack', from: a.uid, to: t.uid, ranged: stats(st, a).ranged });
+  // kontratak dostają tylko atakujący wręcz; dystansowi nie dostają kontrataku i nie ustawia się ich
+  // Z bliska (sąsiedni rząd) strzelec też bierze kontratak i ustawia się w kolejności; z dystansu – tylko dokłada do sumy.
+  const isClose = (a) => Math.abs(a.row - t.row) <= 1;
+  const melee = attackers.filter(a => !stats(st, a).ranged || isClose(a)).map(a => a.uid);
+  const ranged = attackers.filter(a => stats(st, a).ranged && !isClose(a)).map(a => a.uid);
+  const total = attackers.reduce((sum, a) => sum + stats(st, a).atk, 0);
+  const counter = stats(st, t).atk;
+  const outcomes = new Set(permutations(melee).map(p => JSON.stringify(simulateCounter(st, p, counter))));
+  log(st, `Atak grupowy (${ids.length}) na ${DB[t.cid].name}: ${total} obrażeń`);
+  if (outcomes.size <= 1) {
+    resolveGroup(st, melee, t.uid, ev, ids);
+  } else {
+    st.pending = { kind: 'order', seat: 1 - seat, target: t.uid, row: t.row, dmg: counter, total, defenders: melee, info: ranged, attackers: ids, attackerSeat: seat };
+  }
+}
+
+function permutations(arr) {
+  if (arr.length <= 1) return [arr.slice()];
+  const out = [];
+  arr.forEach((x, i) => {
+    const rest = arr.slice(0, i).concat(arr.slice(i + 1));
+    for (const p of permutations(rest)) out.push([x, ...p]);
+  });
+  return out;
+}
+
+// Ile obrażeń dostanie każdy atakujący przy danej kolejności kontrataku (bez zmian stanu).
+function simulateCounter(st, order, pool) {
+  let rem = pool;
+  const res = {};
+  for (const id of order) {
+    const u = st.units[id];
+    const hp = u ? Math.max(0, stats(st, u).cur) : 0;
+    const take = Math.min(rem, hp);
+    res[id] = take;
+    rem -= take;
+  }
+  return res;
+}
+
+function order(st, seat, list, ev) {
+  if (!st.pending || st.pending.kind !== 'order' || st.pending.seat !== seat) fail('Nie czekamy teraz na kolejność');
+  const want = st.pending.defenders;
+  if (!Array.isArray(list) || list.length !== want.length || !want.every(id => list.includes(id))) {
+    fail('Kolejność musi zawierać wszystkie broniące się jednostki');
+  }
+  resolveGroup(st, list, st.pending.target, ev, st.pending.attackers);
+}
+
+function resolveGroup(st, order, targetUid, ev, allIds) {
+  const t = st.units[targetUid];
+  const pool = t ? stats(st, t).atk : 0;                 // kontratak celu (liczony przed obrażeniami)
+  const everyone = allIds || order;
+  const hits = everyone.map(id => ({ id, n: st.units[id] ? stats(st, st.units[id]).atk : 0, ranged: st.units[id] ? stats(st, st.units[id]).ranged : false }));
+  st.pending = null;
+  // kontratak: obrażenia celu idą na atakujących w kolejności, nadmiar przechodzi dalej
+  let rem = pool;
+  for (const id of order) {
+    if (rem <= 0) break;
+    const u = st.units[id];
+    if (!u) continue;
+    if (u.shield) { u.shield = false; if (ev) ev.push({ k: 'shield', uid: id }); continue; }
+    const hp = stats(st, u).cur;
+    const take = Math.min(rem, Math.max(0, hp));
+    if (take > 0) { u.dmg += take; if (ev) ev.push({ k: 'dmg', uid: id, n: take }); }
+    rem -= take;
+  }
+  // atak grupy na cel: suma atków wszystkich atakujących (równocześnie z kontratakiem)
+  if (t) for (const h of hits) if (h.n > 0) dealDamage(st, t.uid, h.n, { ranged: h.ranged }, ev);
+}
+
+function ability(st, seat, uid, t, ev) {
+  if (st.phase !== 'play' || st.active !== seat) fail('Teraz nie jest Twoja tura');
+  if (st.pending) fail('Czekamy na decyzję przeciwnika');
+  const u = ownUnit(st, seat, uid);
+  checkAct(u);
+  const c = DB[u.cid];
+  if (!c.act) fail('Ta jednostka nie ma aktywnej zdolności');
+  const p = st.players[seat];
+  switch (c.fx) {
+    case 'kamikaze': case 'czart': {
+      const rows = c.fx === 'kamikaze' ? [u.row, frontRow(seat, u.row)] : [frontRow(seat, u.row)];
+      for (const r of rows) {
+        if (r == null) continue;
+        for (const id of [...st.rows[r].units]) dealDamage(st, id, 3, {}, ev);
+      }
+      break;
+    }
+    case 'pullEnemy': runFx(st, seat, 'pullEnemy', { t, uid }, ev); break;
+    case 'monetaZiom': p.mana += 1; break;
+    case 'plus4atk': runFx(st, seat, 'plus4atk', { t }, ev); break;
+    case 'hpEot4Friend': runFx(st, seat, 'hpEot4Friend', { t }, ev); break;
+    case 'archaniol': runFx(st, seat, 'archaniol', { t }, ev); break;
+    case 'wskres': runFx(st, seat, 'wskres', { t }, ev); break;
+    default: fail('Nieobsługiwana zdolność');
+  }
+  u.used = true;
+  log(st, `${p.name} używa zdolności: ${c.name}`);
+}
+
+function gyRevive(st, seat, idx, row, ev) {
+  if (st.phase !== 'play' || st.active !== seat) fail('Teraz nie jest Twoja tura');
+  if (st.pending) fail('Czekamy na decyzję przeciwnika');
+  const p = st.players[seat];
+  if (!Number.isInteger(idx) || idx < 0) fail('Nie ma takiej karty na cmentarzu');
+  const inst = p.gy[idx];
+  const def = inst ? DB[inst.cid] : null;
+  if (!def || def.fx !== 'karma') fail('Tylko Karmę można wskrzesić z cmentarza');
+  payCoins(p, 2);
+  p.gy = p.gy.filter(x => x !== inst);
+  summonAt(st, seat, inst, row, ev, true);
+  log(st, `${p.name} wskrzesza Karmę za 2 many`);
+}
+
+const POWER_COSTS = [4, 7];
+function powerCost(p) { return POWER_COSTS[p.powerStage] ?? null; }
+function power(st, seat) {
+  if (st.phase !== 'play' || st.active !== seat) fail('Teraz nie jest Twoja tura');
+  if (st.pending) fail('Czekamy na decyzję przeciwnika');
+  const p = st.players[seat];
+  const cost = powerCost(p);
+  if (cost == null) fail('Moc muru już wykorzystana');
+  payMana(p, cost);
+  p.wall += 10;
+  p.powerStage += 1;
+  log(st, `${p.name} wzmacnia mur o 10 (${cost} many)`);
+}
+
+function surrender(st, seat) {
+  st.winner = 1 - seat;
+  st.phase = 'over';
+  log(st, `${st.players[seat].name} poddaje się`);
+}
+
+// Zwraca {ok, state, events} albo {ok:false, error}. Stan wejściowy nie jest zmieniany.
+function applyAction(state, seat, action, ev0) {
+  if (state.phase === 'over') return { ok: false, error: 'Gra już się skończyła' };
+  const st = structuredClone(state);
+  const ev = ev0 || [];
+  const owners0 = state.rows.map(r => r.owner);
+  try {
+    if (!action || typeof action !== 'object') fail('Zła akcja');
+    switch (action.type) {
+      case 'mull': mulligan(st, seat, action.replace); break;
+      case 'keep': keep(st, seat, ev); break;
+      case 'play': play(st, seat, action, ev); break;
+      case 'move': move(st, seat, action.uid, action.row, ev); break;
+      case 'attack': attack(st, seat, action.uid, action.target, ev); break;
+      case 'group': group(st, seat, action.uids, action.target, ev); break;
+      case 'pickTarget': pickTarget(st, seat, action.uid, ev); break;
+      case 'order':
+        if (!st.pending || st.pending.seat !== seat) fail('Nie czekamy teraz na Twoją kolejność');
+        order(st, seat, action.order, ev);
+        break;
+      case 'ability': ability(st, seat, action.uid, action.t || {}, ev); break;
+      case 'gyRevive': gyRevive(st, seat, action.gy, action.row, ev); break;
+      case 'end':
+        if (st.phase !== 'play' || st.active !== seat) fail('Teraz nie jest Twoja tura');
+        if (st.pending) fail('Czekamy na decyzję przeciwnika');
+        endTurn(st, seat, ev);
+        break;
+      case 'surrender': surrender(st, seat); break;
+      case 'power': power(st, seat); break;
+      default: fail('Nieznana akcja');
+    }
+  } catch (e) {
+    if (e instanceof GameError) return { ok: false, error: e.message };
+    throw e;
+  }
+  removeDead(st, ev);
+  refreshRowOwners(st);
+  st.rows.forEach((row, r) => {
+    if (row.owner !== owners0[r] && row.owner !== homeOwner(r)) {
+      ev.push({ k: 'capture', row: r, seat: row.owner });
+      log(st, `${st.players[row.owner].name} przejmuje rząd ${r + 1}`);
+    }
+  });
+  processDeathQueue(st);
+  checkWin(st);
+  return { ok: true, state: st, events: ev };
+}
+
+// Widok dla jednego gracza: ukryte ręka i talia przeciwnika.
+function view(st, seat) {
+  const me = st.players[seat], op = st.players[1 - seat];
+  const unitView = (uid) => {
+    const u = st.units[uid];
+    const s = stats(st, u);
+    const c = DB[u.cid];
+    return {
+      uid: u.uid, cid: u.cid, owner: u.owner, row: u.row,
+      atk: s.atk, hp: s.hp, cur: s.cur, range: s.range, ranged: s.ranged,
+      moveAny: s.moveAny, multi: s.multi, sick: u.sick, used: u.used,
+      moves: u.moves, moveAllow: u.moveAllow, shield: u.shield, doubleDmg: u.doubleDmg,
+      act: !!c.act, tower: !!c.tower, wodnik: !!c.wodnik,
+    };
+  };
+  return {
+    you: seat,
+    phase: st.phase,
+    active: st.active,
+    turnNo: st.turnNo,
+    winner: st.winner,
+    pending: st.pending ? {
+      kind: st.pending.kind, row: st.pending.row, dmg: st.pending.dmg,
+      defenders: st.pending.defenders, target: st.pending.target, info: st.pending.info || [], total: st.pending.total, mine: st.pending.seat === seat,
+      cands: st.pending.cands || [], el: st.pending.el || null,
+    } : null,
+    rows: st.rows.map(r => ({ owner: r.owner, units: r.units.map(unitView) })),
+    weather: st.weather.map(w => w.slice()),
+    me: {
+      name: me.name,
+      hand: me.hand.map(i => ({ iid: i.iid, cid: i.cid, orb: !!i.orb, cost: costOf(st, seat, i.cid) })),
+      deck: me.deck.length, gy: me.gy.map(i => i.cid),
+      mana: me.mana, coins: me.coins, maxMana: me.maxMana, wall: me.wall,
+      mullLeft: me.mullLeft, keep: me.keep, orb: me.orb, powerCost: powerCost(me),
+    },
+    opp: {
+      name: op.name, hand: op.hand.length, deck: op.deck.length, gy: op.gy.map(i => i.cid),
+      mana: op.mana, coins: op.coins, maxMana: op.maxMana, wall: op.wall, keep: op.keep, orb: op.orb,
+      // Zaklęcie w wieży magi przeciwnika jest jawne (dopóki nie zostanie zagrane).
+      tower: (op.hand.find(i => i.orb) || {}).cid || null,
+    },
+    log: st.log.slice(-60),
+  };
+}
+
+module.exports = { newMatch, applyAction, view, stats, costOf, DB, GameError, WALL_HP };

@@ -1,0 +1,1184 @@
+// Plansza gry: rzędy na łące, ręka, przeciąganie kart i jednostek, podgląd karty, emotki, animacje.
+(function () {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+
+  const EMOTES = [
+    { key: 'hello', icon: '👋', label: 'Witaj' },
+    { key: 'gg', icon: '🤝', label: 'Dobra gra' },
+    { key: 'wp', icon: '👏', label: 'Brawo' },
+    { key: 'laugh', icon: '😂', label: 'Ha!' },
+    { key: 'threat', icon: '😤', label: 'Groźba' },
+    { key: 'oops', icon: '😱', label: 'Ups!' },
+    { key: 'thanks', icon: '🙏', label: 'Dzięki' },
+    { key: 'sorry', icon: '😅', label: 'Sorki' },
+  ];
+
+  let C = null;            // kontekst z app.js
+  let V = null;            // ostatni widok od serwera
+  let seat = 0;
+  let oppBot = false;
+  let sel = null;          // wybrana własna jednostka: {uid, group:Set}
+  let groupMode = false;   // tryb ataku grupowego: klik na swoje jednostki dodaje je do grupy
+  let build = null;        // budowanie akcji (karta / zdolność / wskrzeszenie)
+  let orderPick = null;    // kolejność obrony przy ataku grupowym
+  let orderOpen = false;
+  let mullBusy = false;     // czeka na odpowiedź serwera po wymianie karty
+  let hits = new Set();
+  let turnNo = -1;
+  let turnStartedAt = 0;
+  let clock = null;
+  let overShown = false;
+  let bannerTimer = null;
+  let newUids = new Set();
+  let lastNodes = new Map();
+  let lastRows = new Map();
+  let rowEls = {};
+  let muted = localStorage.getItem('kartyonline.mute') === '1';
+  let audio = null;
+  let drag = null;         // przeciąganie: {info, x0, y0, moved, node, ghost}
+  let suppressClick = false;
+  let previewEl = null;
+
+  const E = (...a) => C.el(...a);
+  const me = () => V.me;
+  const myTurn = () => !!V && V.phase === 'play' && V.active === seat && !V.pending;
+  const unitById = (uid) => {
+    for (const r of V.rows) for (const u of r.units) if (u.uid === uid) return u;
+    return null;
+  };
+  const rowOf = (r) => V.rows[r];
+  const cardDef = (cid) => C.DB[cid];
+  const edgeRowOfWall = (wallOwner) => (wallOwner === 0 ? 0 : 5);
+  const ROW_ORDER = () => (seat === 0 ? [5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5]);
+  const TURN_MS = 75000;
+
+  // ---------- dźwięk (syntetyczny) ----------
+  function sfx(kind) {
+    if (muted) return;
+    try {
+      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      const t0 = audio.currentTime;
+      const tone = (f1, f2, dur, type = 'sine', vol = 0.15) => {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(f1, t0);
+        o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t0 + dur);
+        g.gain.setValueAtTime(vol, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+        o.connect(g).connect(audio.destination);
+        o.start(t0); o.stop(t0 + dur + 0.02);
+      };
+      if (kind === 'play') tone(440, 660, 0.18, 'triangle');
+      else if (kind === 'hit') tone(300, 90, 0.22, 'sawtooth', 0.12);
+      else if (kind === 'die') tone(420, 60, 0.5, 'square', 0.08);
+      else if (kind === 'turn') { tone(520, 780, 0.25, 'sine', 0.12); setTimeout(() => tone(780, 1040, 0.25, 'sine', 0.1), 120); }
+      else if (kind === 'wall') tone(160, 50, 0.45, 'sawtooth', 0.16);
+      else if (kind === 'emote') tone(900, 1200, 0.12, 'sine', 0.08);
+      else if (kind === 'shot') tone(900, 300, 0.12, 'triangle', 0.08);
+    } catch (e) { /* brak dźwięku */ }
+  }
+
+  // ---------- definicje celów kart ----------
+  function fxSteps(fx, cost, mana, isUnit) {
+    const xMax = Math.max(0, mana);   // X płacone monetami potyczki (mana to 2. argument)
+    switch (fx) {
+      case 'armata': return [{ type: 'x', max: xMax, label: 'Ile X monet wydać (tyle samo obrażeń)?' }, { type: 'unit', side: 'enemy', dmg: true }];
+      case 'kapitan': return [{ type: 'x', max: xMax, label: 'Ile X monet wydać (+X/+X)?' }];
+      case 'dmgUnit2': case 'dmgUnit9':
+        return [{ type: 'unit', side: 'any', dmg: true }];
+      case 'hpEot3': case 'bounceAny': case 'atk4': case 'doubleDmg':
+        return [{ type: 'unit', side: 'any' }];
+      case 'shield': case 'evolve': case 'extraMove': case 'sacrifice': case 'hpEot4Friend': case 'plus4atk': case 'chimera':
+        return [{ type: 'unit', side: 'friend' }];
+      case 'bounceFriend': return [{ type: 'unit', side: 'friend', optional: true }];
+      case 'moveFriend': return [{ type: 'unit', side: 'friend' }, { type: 'row', own: true }];
+      case 'destroyRanged': return [{ type: 'unit', side: 'enemy', ranged: true }];
+      case 'push2': return [{ type: 'unit', side: 'enemy', multi: 2, optional: true }];
+      case 'discardOwn': return [{ type: 'hand', optional: true }];
+      case 'raise2': return [{ type: 'gy', max: 1, cost: 2 }];
+      case 'raise6': return isUnit ? [{ type: 'gy', max: 1, cost: 6 }] : [{ type: 'row', own: true }, { type: 'gy', max: 1, cost: 6 }];
+      case 'raiseMany': return [{ type: 'row', own: true }, { type: 'gy', max: 5, multi: 5, cost: 1 }];
+      case 'summonRandom4': case 'summonDeck3': return [{ type: 'row', own: true }];
+      case 'waterRow': case 'fireRow': case 'sztorm': return [{ type: 'row', min: 1, max: 4 }];
+      case 'dmgRow2': case 'forceAttack': case 'retreatRow': case 'advanceRow': return [{ type: 'row' }];
+      default: return [];
+    }
+  }
+  function abilitySteps(fx) {
+    switch (fx) {
+      case 'pullEnemy': return [{ type: 'unit', side: 'enemy' }];
+      case 'plus4atk': case 'hpEot4Friend': case 'chimera': return [{ type: 'unit', side: 'friend' }];
+      case 'archaniol': return [{ type: 'gy', max: 1, cost: 5 }, { type: 'row', own: true }];
+      case 'wskres': return [{ type: 'gy', max: 2, multi: 2, cost: 1 }, { type: 'row', own: true }];
+      default: return [];
+    }
+  }
+
+  // ---------- kandydaci ----------
+  function rowCandidate(step, r) {
+    if (step.type !== 'row') return false;
+    if (step.own) return rowOf(r).owner === seat && rowOf(r).units.length < 6;
+    if (step.min != null) return r >= step.min && r <= step.max;
+    return true;
+  }
+  function unitCandidate(step, u) {
+    if (step.type !== 'unit') return false;
+    // Mur: można go zranić kartą zadającą obrażenia (tylko wrogi); nie jest celem innych efektów.
+    if (u.tower && (!step.dmg || u.owner === seat)) return false;
+    if (step.side === 'enemy' && u.owner === seat) return false;
+    if (step.side === 'friend' && u.owner !== seat) return false;
+    if (step.ranged && !u.ranged) return false;
+    if (build && build.t.uids && build.t.uids.includes(u.uid)) return false;
+    return true;
+  }
+  function gyCandidates(step) {
+    return me().gy
+      .map((cid, idx) => ({ cid, idx }))
+      .filter(x => C.DB[x.cid].type === 'unit' && (step.cost == null || C.DB[x.cid].cost <= step.cost));
+  }
+  function handCandidates() {
+    const out = [];
+    me().hand.forEach((c, j) => {
+      if (build && j === build.h) return;
+      out.push({ card: c, engineIdx: build && j > build.h ? j - 1 : j, j });
+    });
+    return out;
+  }
+  function canMoveTo(u, r) {
+    if (!u || u.sick || u.tower || r === u.row) return false;
+    const d = Math.abs(r - u.row);
+    if (!u.moveAny && d !== 1) return false;
+    if (u.moves >= 1 + u.moveAllow) return false;
+    if (rowOf(r).units.length >= 6) return false;
+    if (rowOf(r).units.some(x => x.owner !== seat && !x.tower)) return false; // zajęty przez wroga
+    return true;
+  }
+  function canAttackUnit(u, t) {
+    if (!u || u.sick || u.used || t.owner === seat) return false;
+    return Math.abs(u.row - t.row) <= u.range;
+  }
+
+  // ---------- akcje ----------
+  function send(a) { C.send(a); }
+  function sendBuild() {
+    const a = build;
+    build = null;
+    if (!a) return;
+    if (a.kind === 'play') send({ type: 'play', h: a.h, row: a.isUnit ? a.row : undefined, t: a.t });
+    else if (a.kind === 'ability') send({ type: 'ability', uid: a.uid, t: a.t });
+    else if (a.kind === 'gyRevive') send({ type: 'gyRevive', gy: a.gy, row: a.t.row });
+    sel = null;
+  }
+  function cur() { return build && build.steps[build.i]; }
+  function completeStep() { build.i++; nextStep(); }
+  function cancelBuild(msg) {
+    build = null;
+    if (msg) C.toast(msg);
+    render();
+  }
+  function nextStep() {
+    if (!build) return render();
+    if (build.i >= build.steps.length) { sendBuild(); return render(); }
+    const s = cur();
+    if (s.type === 'x') askNumber(s);
+    else if (s.type === 'gy') {
+      if (!gyCandidates(s).length) {
+        if (s.multi || s.optional) return completeStep();
+        C.toast('Brak kart na cmentarzu do wyboru'); build = null; return render();
+      }
+      openGyPicker(s);
+    } else if (s.type === 'hand') {
+      if (!handCandidates().length) return completeStep();
+      openHandPicker(s);
+    }
+    render();
+  }
+  function askNumber(s) {
+    C.openModal(E('div', {},
+      E('h3', { text: s.label || 'Podaj liczbę' }),
+      E('input', { id: 'xval', type: 'number', min: '0', max: String(s.max), value: String(s.max) }),
+      E('div', { class: 'row' },
+        E('button', { class: 'primary', text: 'OK', onclick: () => {
+          const v = Math.max(0, Math.min(s.max, parseInt($('#xval').value, 10) || 0));
+          build.t.x = v;
+          C.closeModal();
+          completeStep();
+        } }),
+        E('button', { text: 'Anuluj', onclick: () => { C.closeModal(); cancelBuild(); } }))));
+  }
+  function openGyPicker(s) {
+    const picks = build.t.gys || [];
+    const list = E('div', { class: 'list' });
+    const draw = () => {
+      list.innerHTML = '';
+      for (const x of gyCandidates(s)) {
+        const picked = s.multi ? picks.includes(x.idx) : false;
+        list.append(C.cardEl(x.cid, { small: true, sel: picked, onclick: () => {
+          if (s.multi) {
+            const i = picks.indexOf(x.idx);
+            if (i >= 0) picks.splice(i, 1);
+            else if (picks.length < s.max) picks.push(x.idx);
+            draw();
+          } else {
+            build.t.gy = x.idx;
+            C.closeModal();
+            completeStep();
+          }
+        } }));
+      }
+    };
+    draw();
+    C.openModal(E('div', {},
+      E('h3', { text: s.multi ? `Wybierz karty z cmentarza (max ${s.max})` : 'Wybierz kartę z cmentarza' }),
+      list,
+      s.multi ? E('div', { class: 'row' }, E('button', { class: 'primary', text: `Gotowe (${picks.length})`, onclick: () => {
+        build.t.gys = picks.slice();
+        C.closeModal();
+        completeStep();
+      } })) : null,
+      E('div', { class: 'row' }, E('button', { text: 'Anuluj', onclick: () => { C.closeModal(); cancelBuild(); } }))));
+  }
+  function openHandPicker(s) {
+    const list = E('div', { class: 'list' });
+    for (const x of handCandidates()) {
+      list.append(C.cardEl(x.card.cid, { small: true, onclick: () => {
+        build.t.h = x.engineIdx;
+        C.closeModal();
+        completeStep();
+      } }));
+    }
+    C.openModal(E('div', {},
+      E('h3', { text: 'Którą kartę z ręki odrzucić?' }), list,
+      E('div', { class: 'row' },
+        s.optional ? E('button', { text: 'Pomiń', onclick: () => { C.closeModal(); completeStep(); } }) : null,
+        E('button', { text: 'Anuluj', onclick: () => { C.closeModal(); cancelBuild(); } }))));
+  }
+
+  function commitRow(r) {
+    const s = cur();
+    if (!s || s.type !== 'row' || !rowCandidate(s, r)) return false;
+    build.t.row = r;
+    if (build.isUnit) build.row = r;
+    completeStep();
+    return true;
+  }
+  function commitUnit(u) {
+    const s = cur();
+    if (!s || s.type !== 'unit' || !unitCandidate(s, u)) return false;
+    if (s.multi) {
+      build.t.uids = build.t.uids || [];
+      if (build.t.uids.length < s.multi) build.t.uids.push(u.uid);
+      if (build.t.uids.length >= s.multi) completeStep(); else render();
+      return true;
+    }
+    build.t.uid = u.uid;
+    completeStep();
+    return true;
+  }
+  function startPlay(card, j) {
+    if (!myTurn()) { C.toast('Teraz nie jest Twoja tura'); return false; }
+    const def = cardDef(card.cid);
+    if (me().mana < card.cost) { C.toast('Za mało many'); return false; }
+    sel = null;
+    const isUnit = def.type === 'unit';
+    build = { kind: 'play', h: j, cid: card.cid, isUnit, row: null, t: {}, steps: [], i: 0 };
+    if (isUnit) build.steps.push({ type: 'row', own: true });
+    build.steps.push(...fxSteps(def.fx, card.cost, me().coins, isUnit));
+    nextStep();
+    return true;
+  }
+  function startAbility(u) {
+    sel = null;
+    build = { kind: 'ability', uid: u.uid, t: {}, steps: abilitySteps(cardDef(u.cid).fx), i: 0 };
+    nextStep();
+  }
+  function startGyRevive(idx) {
+    if (!myTurn()) return C.toast('Teraz nie jest Twoja tura');
+    if (me().coins < 2) return C.toast('Pokutująca Dusza kosztuje 2 monety');
+    build = { kind: 'gyRevive', gy: idx, t: {}, steps: [{ type: 'row', own: true }], i: 0 };
+    C.closeModal();
+    render();
+  }
+
+  // Zaznaczanie: każdy klik na swoją jednostkę dodaje ją do zaznaczenia albo usuwa.
+  function toggleSel(uid) {
+    if (!sel) { sel = { uid, group: new Set() }; return; }
+    if (sel.uid === uid) {
+      const rest = [...sel.group];
+      if (!rest.length) { sel = null; return; }
+      sel = { uid: rest[0], group: new Set(rest.slice(1)) };
+      return;
+    }
+    if (sel.group.has(uid)) sel.group.delete(uid); else sel.group.add(uid);
+  }
+  // Można kliknąć jednostkę jako cel wyboru z oczekującej decyzji (Weteran albo żywioł).
+  function pickable(u) {
+    if (!V.pending || !V.pending.mine) return false;
+    if (V.pending.kind === 'death') return true;
+    return V.pending.kind === 'elem' && (V.pending.cands || []).includes(u.uid);
+  }
+  function handleUnitClick(u, ev) {
+    if (V.pending && (V.pending.kind === 'death' || V.pending.kind === 'elem')) {
+      if (pickable(u)) send({ type: 'pickTarget', uid: u.uid });
+      return;
+    }
+    if (build) { if (!commitUnit(u)) cancelBuild('Ten cel nie pasuje do tej karty'); return; }
+    if (!myTurn()) return;
+    if (u.owner === seat) {
+      toggleSel(u.uid);
+      return render();
+    }
+    if (sel) {
+      const att = unitById(sel.uid);
+      const group = [sel.uid, ...sel.group].filter(id => unitById(id));
+      if (group.length >= 2) {
+        sel = null;
+        send({ type: 'group', uids: group, target: u.uid });
+        return render();
+      }
+      if (canAttackUnit(att, u)) {
+        sel = null;
+        send({ type: 'attack', uid: att.uid, target: u.uid });
+        return render();
+      }
+      C.toast('Ten cel jest poza zasięgiem');
+    }
+  }
+  function handleRowClick(r) {
+    if (build) { if (!commitRow(r)) cancelBuild('Tu nie możesz tego zagrać'); return; }
+    if (!myTurn()) return;
+    if (sel && sel.group.size) { C.toast('Zaznaczono kilka jednostek – kliknij wrogi rząd lub jednostkę'); return; }
+    if (sel) {
+      const u = unitById(sel.uid);
+      if (canMoveTo(u, r)) {
+        sel = null;
+        send({ type: 'move', uid: u.uid, row: r });
+      } else C.toast('Ta jednostka nie może tam teraz pójść');
+    }
+  }
+
+  // ---------- przeciąganie (kursor/dotyk) ----------
+  function bindDrag(node, info) {
+    node.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      drag = { info, x0: e.clientX, y0: e.clientY, moved: false, node, ghost: null };
+      window.addEventListener('pointermove', onDragMove);
+      window.addEventListener('pointerup', onDragEnd, { once: true });
+      window.addEventListener('pointercancel', onDragCancel, { once: true });
+    });
+  }
+  function makeGhost(node) {
+    const g = node.cloneNode(true);
+    g.classList.remove('dim', 'sel', 'cand', 'cand-atk', 'cand-move', 'drop-hover');
+    g.classList.add('drag-ghost');
+    document.body.append(g);
+    node.classList.add('drag-src');
+    return g;
+  }
+  function onDragMove(e) {
+    if (!drag) return;
+    const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    if (!drag.moved && Math.hypot(dx, dy) < 8) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      hidePreview();
+      drag.ghost = makeGhost(drag.node);
+      document.body.classList.add('dragging');
+    }
+    drag.ghost.style.left = e.clientX + 'px';
+    drag.ghost.style.top = e.clientY + 'px';
+    highlightDrop(dropTarget(e.clientX, e.clientY));
+  }
+  function dropTarget(x, y) {
+    const el = document.elementFromPoint(x, y);
+    if (!el) return null;
+    const row = el.closest('.row-line');
+    const u = el.closest('.bu');
+    return {
+      row: row ? Number(row.dataset.row) : null,
+      uid: u && u.dataset.uid ? Number(u.dataset.uid) : null,
+    };
+  }
+  function highlightDrop(t) {
+    document.querySelectorAll('.drop-hover').forEach(n => n.classList.remove('drop-hover'));
+    if (!t) return;
+    if (t.uid != null) { const n = document.querySelector(`.bu[data-uid="${t.uid}"]`); if (n) n.classList.add('drop-hover'); }
+    else if (t.row != null) { const n = document.querySelector(`.row-line[data-row="${t.row}"]`); if (n) n.classList.add('drop-hover'); }
+  }
+  function clearDrag() {
+    window.removeEventListener('pointermove', onDragMove);
+    document.body.classList.remove('dragging');
+    document.querySelectorAll('.drop-hover').forEach(n => n.classList.remove('drop-hover'));
+    document.querySelectorAll('.drag-src').forEach(n => n.classList.remove('drag-src'));
+    document.querySelectorAll('.drag-ghost').forEach(n => n.remove());
+  }
+  function onDragCancel() { const d = drag; drag = null; clearDrag(); if (d && d.moved) suppressClick = true; }
+  function onDragEnd(e) {
+    const d = drag;
+    drag = null;
+    clearDrag();
+    if (!d || !d.moved) return;          // to było kliknięcie – obsłuży je onclick
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 300);
+    handleDrop(d.info, dropTarget(e.clientX, e.clientY));
+  }
+  function handleDrop(info, t) {
+    if (!t) return;
+    if (info.kind === 'hand') {
+      if (!myTurn()) return C.toast('Teraz nie jest Twoja tura');
+      const card = me().hand[info.j];
+      if (!card) return;
+      if (!build) { if (!startPlay(card, info.j)) return; }
+      if (!build) return;
+      const s = cur();
+      if (!s) return;
+      if (s.type === 'x' || s.type === 'gy' || s.type === 'hand') return; // otwarte okno wyboru
+      if (s.type === 'row' && t.row != null) { if (!commitRow(t.row)) cancelBuild('Tu nie możesz tego zagrać'); }
+      else if (s.type === 'unit' && t.uid != null) { const u = unitById(t.uid); if (!u || !commitUnit(u)) cancelBuild('Ten cel nie pasuje'); }
+      else cancelBuild('Upuść kartę na podświetlony rząd lub cel');
+      return;
+    }
+    if (info.kind === 'unit') {
+      if (!myTurn()) return;
+      const u = unitById(info.uid);
+      if (!u || u.owner !== seat) return;
+      if (t.uid != null) {                      // na jednostkę = atak, nigdy ruch na zajęte pole
+        const tg = unitById(t.uid);
+        if (!tg || tg.uid === u.uid) return;
+        if (tg.owner === seat) { C.toast('Pole zajęte przez Twoją jednostkę'); return; }
+        if (!canAttackUnit(u, tg)) { C.toast('Wróg poza zasięgiem tej jednostki'); return; }
+        sel = null;
+        send({ type: 'attack', uid: u.uid, target: tg.uid });
+        render();
+        return;
+      }
+      if (t.row != null) {                      // na wolne miejsce w rzędzie = ruch
+        if (!canMoveTo(u, t.row)) { C.toast('Ta jednostka nie może tam teraz pójść'); return; }
+        sel = null;
+        send({ type: 'move', uid: u.uid, row: t.row });
+        render();
+      }
+    }
+  }
+
+  // ---------- podgląd karty po najechaniu ----------
+  function ensurePreview() {
+    if (!previewEl) {
+      previewEl = document.createElement('div');
+      previewEl.id = 'card-preview';
+      previewEl.className = 'card-preview hidden';
+      document.body.append(previewEl);
+    }
+    return previewEl;
+  }
+  function showPreview(cid, anchor, uid) {
+    if (drag && drag.moved) return;
+    const p = ensurePreview();
+    p.innerHTML = '';
+    const card = C.cardEl(cid, {});
+    card.classList.add('big');
+    card.classList.remove('clickable');
+    p.append(E('div', { class: 'preview-wrap' }, card, C.keywordPanel(C.DB[cid] ? C.DB[cid].text : '')));
+    const u = uid != null ? unitById(uid) : null;
+    if (u) p.append(E('div', { class: 'preview-now', text: `Teraz: ⚔${u.atk}  ♥${u.cur}/${u.hp}` }));
+    const r = anchor.getBoundingClientRect();
+    p.classList.toggle('left', r.left + r.width / 2 > window.innerWidth / 2);
+    p.classList.remove('hidden');
+  }
+  function hidePreview() { if (previewEl) previewEl.classList.add('hidden'); }
+  document.addEventListener('pointerover', (e) => {
+    const t = e.target && e.target.closest ? e.target.closest('[data-cid]') : null;
+    if (!t || !C) return hidePreview();
+    const uid = t.dataset.uid ? Number(t.dataset.uid) : null;
+    showPreview(t.dataset.cid, t, uid);
+  }, true);
+  document.addEventListener('pointerdown', hidePreview, true);
+  document.addEventListener('click', (e) => {
+    if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; }
+  }, true);
+
+  // ---------- rysowanie ----------
+  function render() {
+    if (!V) return;
+    hidePreview();
+    renderTop();
+    renderBoard();
+    renderBottom();
+    renderMull();
+  }
+  function timeLeft() {
+    return Math.max(0, Math.ceil((turnStartedAt + TURN_MS - Date.now()) / 1000));
+  }
+  function renderTop() {
+    const top = $('#game-top');
+    top.innerHTML = '';
+    const status = V.phase === 'mulligan' ? 'Wymiana kart'
+      : (V.phase === 'over' ? 'Koniec gry' : (C.spectator ? (V.active === seat ? 'Tura oglądanego gracza' : 'Tura przeciwnika') : (V.active === seat ? 'Twoja tura' : 'Tura przeciwnika')));
+    const o = V.opp;
+    const oppName = (V.opp.name || 'Przeciwnik') + (oppBot ? ' 🤖' : '');
+    top.append(
+      E('div', { class: 'gtop-l' },
+        E('span', { class: 'logo small', text: 'KARTYONLINE' }),
+        E('span', { class: 'pill', text: `Tura ${V.turnNo}` }),
+        E('b', { class: 'gtop-status ' + (V.active === seat ? 'mine' : 'theirs'), text: status }),
+        E('span', { id: 'timer', class: 'gtop-timer', text: V.phase === 'play' ? `⏱ ${timeLeft()} s` : '' })),
+      E('div', { class: 'opp-strip' },
+        E('div', { class: 'bubble-host', id: 'bubble-opp' }),
+        E('span', { class: 'opp-name', text: oppName }),
+        o.tower
+          ? E('div', { class: 'opp-tower', title: 'Wieża magi przeciwnika' }, E('span', { class: 'opp-tower-lbl', text: 'Wieża' }), C.cardEl(o.tower, { small: true }))
+          : E('span', { class: 'htag', title: 'Wieża magi przeciwnika', text: 'Wieża: pusta' }),
+        E('span', { class: 'htag', title: 'Karty w ręce przeciwnika', text: `🂠 ${o.hand}` }),
+        E('span', { class: 'htag', title: 'Talia przeciwnika', text: `talia ${o.deck}` }),
+        E('span', { class: 'htag gold', title: 'Cmentarz przeciwnika', style: 'cursor:pointer', text: `☠ ${o.gy.length}`, onclick: () => showGy(1 - seat) }),
+        E('span', { class: 'htag gold', title: 'Monety przeciwnika', text: `🪙 ${o.coins}` }),
+        E('span', { class: 'htag mana-o', text: `◆ ${o.mana}/${o.maxMana}` })),
+      E('div', { class: 'gtop-r' },
+        E('button', { class: 'icon-btn', title: 'Dźwięk', text: muted ? '🔇' : '🔊', onclick: () => {
+          muted = !muted; localStorage.setItem('kartyonline.mute', muted ? '1' : '0'); renderTop();
+        } }),
+        C.spectator ? E('span', { class: 'htag', text: 'Podgląd gry znajomego' }) : E('button', { text: 'Poddaj się', onclick: () => { if (confirm('Na pewno poddać się?')) C.leave(); } }),
+        E('button', { text: C.spectator ? 'Wyjdź z podglądu' : 'Menu', onclick: () => {
+          if (V.phase === 'over' || C.spectator) return C.back();
+          if (confirm('Opuścić grę? To liczy się jako poddanie.')) { C.leave(); C.back(); }
+        } })));
+  }
+
+  function renderBoard() {
+    const b = $('#board');
+    b.innerHTML = '';
+    lastNodes = new Map();
+    lastRows = new Map();
+    rowEls = {};
+    const rows = E('div', { class: 'rows' });
+    for (const r of ROW_ORDER()) {
+      const el = rowEl(r);
+      rowEls[r] = el;
+      rows.append(el);
+    }
+    b.append(rows, sidePanel());
+  }
+
+  // Historia walki ikonami (jak w karciankach): najnowsze na dole, bez przewijania.
+  const historyItems = [];
+  const HIST_ICON = { play: ['🃏', 'play'], spell: ['✨', 'spell'], move: ['➤', 'move'], dmg: ['💥', 'dmg'], die: ['💀', 'die'], capture: ['🚩', 'capture'], wall: ['🧱', 'wall'], summon: ['⬆', 'summon'], bounce: ['↩', 'bounce'], shield: ['🛡', 'shield'] };
+  function histEntries(events, nameOf) {
+    const out = [];
+    for (const ev of events || []) {
+      const meta = HIST_ICON[ev.k];
+      if (!meta) continue;
+      const who = ev.seat === seat ? 'Ty' : 'Wróg';
+      let text = '';
+      if (ev.k === 'play') text = `${who}: ${cardName(ev.cid)}`;
+      else if (ev.k === 'spell') text = `${who}: ${cardName(ev.cid)}`;
+      else if (ev.k === 'summon') text = `${cardName(ev.cid)} wchodzi`;
+      else if (ev.k === 'bounce') text = `${cardName(ev.cid)} do ręki`;
+      else if (ev.k === 'die') text = `${cardName(ev.cid)} ginie`;
+      else if (ev.k === 'dmg') text = `${nameOf(ev.uid)} −${ev.n}`;
+      else if (ev.k === 'move') text = `${nameOf(ev.uid)} → rząd ${ev.to + 1}`;
+      else if (ev.k === 'capture') text = `Przejęto rząd ${ev.row + 1}`;
+      else if (ev.k === 'wall') text = `${ev.seat === seat ? 'Twój' : 'Wrogi'} mur −${ev.n}`;
+      else if (ev.k === 'shield') text = `${nameOf(ev.uid)} – osłona`;
+      out.push({ icon: meta[0], cls: meta[1], text, who: ev.seat === seat ? 'me' : 'opp' });
+    }
+    return out;
+  }
+  function cardName(cid) { return (cid && C.DB[cid]) ? C.DB[cid].name : '?'; }
+  function sidePanel() {
+    const list = E('div', { class: 'hist' }, E('h4', { text: 'Historia' }));
+    const box = E('div', { class: 'hist-list' });
+    for (const it of historyItems.slice(-14)) {
+      box.append(E('div', { class: 'hist-item ' + it.cls + ' ' + it.who, title: it.text },
+        E('span', { class: 'hi-ico', text: it.icon }), E('span', { class: 'hi-txt', text: it.text })));
+    }
+    list.append(box);
+    return E('div', { class: 'side-stack' }, list, emotePanel());
+  }
+  function emotePanel() {
+    const grid = E('div', { class: 'emote-grid' });
+    for (const em of EMOTES) {
+      grid.append(E('button', { class: 'emote-btn', title: em.label, onclick: () => {
+        C.emote(em.key);
+        emoteLocal(seat, em.key);
+      } }, E('span', { class: 'ei', text: em.icon }), E('span', { class: 'el', text: em.label })));
+    }
+    return E('div', { class: 'emote-panel' },
+      E('h4', { text: 'Emotki' }),
+      grid,
+      E('div', { class: 'emote-foot muted small', text: 'Kliknij emotkę – zobaczy ją przeciwnik.' }));
+  }
+
+  function emoteLocal(sd, key) {
+    const em = EMOTES.find(e => e.key === key);
+    if (!em) return;
+    const host = $(sd === seat ? '#bubble-me' : '#bubble-opp');
+    if (!host) return;
+    host.innerHTML = '';
+    host.append(E('div', { class: 'bubble', text: em.icon + ' ' + em.label }));
+    sfx('emote');
+    clearTimeout(host.t);
+    host.t = setTimeout(() => { host.innerHTML = ''; }, 2600);
+  }
+
+  function rowEl(r) {
+    const row = rowOf(r);
+    const mine = row.owner === seat;
+    const typ = C.R.ROW_TYPES[r];
+    const wl = V.weather[r] || [];
+    const wet = wl.includes('water'), burn = wl.includes('fire');
+    const wallOfOpp = r === edgeRowOfWall(1 - seat);
+    const wallOfMe = r === edgeRowOfWall(seat);
+    let cls = 'row-line ' + (mine ? 'mine' : 'theirs') + (wet ? ' wet' : '') + (burn ? ' burning' : '') + ((wallOfOpp || wallOfMe) ? ' edge' : '');
+    const step = build && cur();
+    if (step && rowCandidate(step, r)) cls += ' cand';
+    else if (!build && sel && myTurn() && canMoveTo(unitById(sel.uid), r)) cls += ' cand-move';
+    let title;
+    if (wallOfOpp) title = 'Mur wroga';
+    else if (wallOfMe) title = 'Twój mur';
+    else title = C.R.ROW_NAMES[typ] + ' ' + (r + 1);
+    const headKids = [
+      E('b', { text: title }),
+      (wallOfOpp || wallOfMe) ? null : E('span', { class: 'flag ' + (mine ? 'me' : 'opp'), text: mine ? 'Twój teren' : 'Teren wroga' }),
+      E('span', { class: 'weather', text: (wet ? '💧' : '') + (burn ? '🔥' : '') }),
+    ];
+    const head = E('div', { class: 'row-head' }, ...headKids);
+    const fxLayer = burn
+      ? E('div', { class: 'fx-fire' }, ...Array.from({ length: 9 }, (_, i) => E('i', { style: 'left:' + (6 + i * 11) + '%;animation-delay:' + ((i * 0.13) % 0.9) + 's;animation-duration:' + (0.7 + (i % 4) * 0.18) + 's' })))
+      : (wet ? E('div', { class: 'fx-water' }, ...Array.from({ length: 6 }, (_, i) => E('i', { style: 'left:' + (8 + i * 16) + '%;animation-delay:' + (i * 0.5) + 's' }))) : null);
+    const slots = E('div', { class: 'row-slots' });
+    for (const u of row.units) {
+      const node = u.tower ? towerEl(u) : unitEl(u);
+      if (!u.tower) { lastNodes.set(u.uid, node); lastRows.set(u.uid, r); }
+      slots.append(node);
+    }
+    if (!row.units.length) slots.append(E('span', { class: 'empty', text: wallOfOpp ? 'Wejdź tu, by wygrać' : 'pusto' }));
+    return E('div', { class: cls, 'data-row': r, onclick: () => handleRowClick(r) }, fxLayer, head, slots);
+  }
+  // Mur = karta na rzędzie brzegowym (jak zwykła jednostka); jego HP to punkty muru właściciela.
+  function towerEl(u) {
+    const mine = u.owner === seat;
+    const hp = mine ? V.me.wall : V.opp.wall;
+    const node = C.cardEl('x_wieza', { small: true });
+    node.classList.add('bu', 'wall-card', mine ? 'mine' : 'theirs');
+    node.dataset.uid = u.uid;
+    node.title = (mine ? 'Twój mur' : 'Mur wroga') + ' – wejście na skrajny rząd wygrywa';
+    const artEl = node.querySelector('.art');
+    if (artEl) { artEl.classList.add('has-img'); artEl.style.backgroundImage = 'url(/img/ui/' + (mine ? 'wall_mine.png' : 'wall_enemy.png') + ')'; }
+    node.querySelector('.name').textContent = mine ? 'Twój mur' : 'Mur wroga';
+    const hpEl = node.querySelector('.hp'); if (hpEl) hpEl.textContent = String(hp);
+    const atkEl = node.querySelector('.atk'); if (atkEl) atkEl.textContent = '0';
+    const step = build && cur();
+    if (step && unitCandidate(step, u)) node.classList.add('cand');
+    else if (!build && sel && !mine && canAttackUnit(unitById(sel.uid), u)) node.classList.add('cand-atk');
+    if (pickable(u)) node.classList.add('cand');
+    node.addEventListener('click', (ev) => { ev.stopPropagation(); handleUnitClick(u, ev); });
+    return node;
+  }
+  // Jednostka na polu = karta w małym rozmiarze, z aktualnymi statystykami.
+  function unitEl(u) {
+    const d = cardDef(u.cid);
+    const step = build && cur();
+    const node = C.cardEl(u.cid, { small: true });
+    node.classList.add('bu', u.owner === seat ? 'mine' : 'theirs');
+    if (u.sick) node.classList.add('sick');
+    if (u.used) node.classList.add('used');
+    if (u.owner === seat && myTurn() && !u.sick) {
+      const moved = u.moves > 0;
+      if (!u.used && !moved) node.classList.add('ready');       // zielona: gotowa do działania
+      else if (!u.used && moved) node.classList.add('moved');   // niebieska: ruszyła, jeszcze nie atakowała
+      else if (u.used && !moved) node.classList.add('acted');   // żółta: zaatakowała, jeszcze nie ruszyła
+    }
+    if (sel && sel.uid === u.uid) node.classList.add('sel');
+    if (sel && (sel.group.has(u.uid) || (sel.group.size && sel.uid === u.uid))) node.classList.add('group');
+    if (step && unitCandidate(step, u)) node.classList.add('cand');
+    else if (!build && sel && u.owner !== seat && canAttackUnit(unitById(sel.uid), u)) node.classList.add('cand-atk');
+    if (pickable(u)) node.classList.add('cand');
+    if (hits.has(u.uid)) node.classList.add('hit');
+    if (newUids.has(u.uid)) node.classList.add('play');
+    node.dataset.uid = u.uid;
+    node.title = d.name + ' – ' + (d.text || '');
+    const atkEl = node.querySelector('.atk');
+    if (atkEl) { atkEl.textContent = String(u.atk); if (u.atk > d.atk) atkEl.classList.add('up'); }
+    const hpEl = node.querySelector('.hp');
+    if (hpEl) { hpEl.textContent = String(u.cur); if (u.cur < u.hp) hpEl.classList.add('low'); if (u.hp > d.hp) hpEl.classList.add('up'); }
+    node.addEventListener('click', (ev) => { ev.stopPropagation(); handleUnitClick(u, ev); });
+    if (sel && sel.uid === u.uid && !sel.group.size && u.owner === seat && d.act && !u.sick && !u.used && myTurn() && !build) {
+      node.append(E('button', { class: 'ability-orb', title: 'Zdolność: ' + d.name + ' (działa jak atak)', text: '✦',
+        onclick: (ev) => { ev.stopPropagation(); startAbility(u); } }));
+    }
+    if (u.owner === seat) bindDrag(node, { kind: 'unit', uid: u.uid });
+    return node;
+  }
+
+  function renderBottom() {
+    const bot = $('#game-bottom');
+    bot.innerHTML = '';
+    if (V.phase === 'mulligan') {
+      bot.append(E('div', { class: 'gbar' }, E('div', { class: 'action-bar' }, E('span', { class: 'hint', text: 'Wymiana kart trwa na środku ekranu' }))));
+      return;
+    }
+    if (V.phase === 'over') {
+      bot.append(E('div', { class: 'gbar' },
+        E('div', { class: 'action-bar' }, E('span', { class: 'status', text: V.winner === seat ? 'Wygrałeś! Mur wroga padł.' : 'Przegrałeś. Twój mur runął.' })),
+        E('button', { class: 'btn gold big', text: 'Wróć do menu', onclick: () => C.back() })));
+      return;
+    }
+    const step = build && cur();
+    const bar = E('div', { class: 'action-bar' });
+    if (V.pending && V.pending.kind === 'death') {
+      bar.append(E('span', { class: 'status', text: V.pending.mine ? `Weteran: wybierz jednostkę, która dostaje ${V.pending.dmg} obrażenia` : 'Przeciwnik wybiera cel Weterana…' }));
+    } else if (V.pending && V.pending.kind === 'elem') {
+      bar.append(E('span', { class: 'status', text: V.pending.mine ? (V.pending.el === 'ogien' ? `Żywiołak ognia: wybierz wrogą jednostkę, która dostaje ${V.pending.x} obrażeń` : 'Żywiołak powietrza: wybierz wrogą jednostkę, która wraca do ręki') : 'Przeciwnik wybiera cel żywiołaka…' }));
+    } else if (V.pending && !V.pending.mine) bar.append(E('span', { class: 'status', text: 'Przeciwnik wybiera kolejność obrażeń…' }));
+    else if (!myTurn()) bar.append(E('span', { class: 'muted', text: 'Czekasz na ruch przeciwnika.' }));
+    if (build && step) {
+      const prompt = step.type === 'row' ? 'Wybierz podświetlony rząd (lub upuść kartę)'
+        : step.type === 'unit' ? (step.side === 'enemy' ? 'Wybierz wrogą jednostkę' : step.side === 'friend' ? 'Wybierz swoją jednostkę' : 'Wybierz jednostkę')
+        : step.type === 'gy' ? 'Wybierz kartę z cmentarza' : step.type === 'hand' ? 'Wybierz kartę z ręki' : 'Podaj liczbę';
+      bar.append(E('span', { class: 'status', text: prompt + (step.multi ? ` (${(build.t.uids || build.t.gys || []).length})` : '') }));
+      if (step.type === 'unit' && step.multi) bar.append(E('button', { text: 'Gotowe', onclick: () => completeStep() }));
+      if (step.optional) bar.append(E('button', { text: 'Pomiń', onclick: () => completeStep() }));
+      bar.append(E('button', { text: 'Anuluj', onclick: () => cancelBuild() }));
+    } else if (sel) {
+      const u = unitById(sel.uid);
+      if (u) {
+        const d = cardDef(u.cid);
+        bar.append(E('b', { class: 'status', text: `${d.name}  ⚔${u.atk}  ♥${u.cur}/${u.hp}` }));
+        if (sel.group.size) bar.append(E('span', { class: 'pill', text: `Zaznaczone: ${sel.group.size + 1} – kliknij wroga, by uderzyć wszystkimi` }));
+        else if (u.sick) bar.append(E('span', { class: 'hint', text: 'Świeżo zagrana – zacznie działać w następnej turze' }));
+        else bar.append(E('span', { class: 'hint', text: 'Przeciągnij na wroga, by zaatakować, na rząd, by się przesunąć · Ctrl+klik = grupa' }));
+        bar.append(E('button', { text: 'Odznacz', onclick: () => { sel = null; render(); } }));
+      }
+    } else if (myTurn()) {
+      bar.append(E('span', { class: 'hint', text: 'Przeciągnij kartę z ręki na rząd. Przeciągnij swoją jednostkę, by ją ruszyć lub zaatakować.' }));
+    }
+
+    const pc = me().powerCost;
+    const canPower = pc != null && myTurn() && me().mana >= pc;
+    const power = E('button', {
+      class: 'power' + (canPower ? ' ready' : ''), disabled: canPower ? undefined : 'disabled',
+      title: pc != null ? `Moc muru: +10 punktów muru (za ${pc} many)` : 'Moc muru wykorzystana',
+      onclick: () => { build = null; sel = null; send({ type: 'power' }); render(); },
+    }, E('span', { class: 'pcost', text: pc != null ? String(pc) : '✓' }), E('b', { text: '+10' }), E('span', { text: 'mur' }));
+
+    const gbar = E('div', { class: 'gbar' },
+      E('div', { class: 'l me-strip' },
+        E('div', { class: 'bubble-host', id: 'bubble-me' }),
+        E('span', { class: 'me-name', text: me().name }),
+        E('span', { class: 'htag gold', title: 'Twój mur', text: `🧱 ${me().wall}` }),
+        E('span', { class: 'htag gold', title: 'Monety potyczki (osobna waluta, nie mana)', text: `🪙 ${me().coins}` }),
+        E('span', { class: 'htag', title: 'Talia', text: `talia ${me().deck}` }),
+        E('span', { class: 'htag gold', style: 'cursor:pointer', title: 'Twój cmentarz', text: `☠ ${me().gy.length}`, onclick: () => showGy(seat) }),
+        C.spectator ? null : power,
+        E('div', { class: 'crystals' }, ...crystalsFor(me().mana, me().maxMana)),
+        E('span', { class: 'mana-lbl', text: `${me().mana}/${me().maxMana}` })),
+      bar,
+      C.spectator ? null : E('div', { class: 'r' },
+        E('button', { class: 'end-btn' + (myTurn() ? ' on' : ''), disabled: myTurn() ? undefined : 'disabled',
+          text: myTurn() ? 'Zakończ turę' : 'Tura przeciwnika',
+          onclick: () => { build = null; sel = null; groupMode = false; send({ type: 'end' }); render(); } })));
+    bot.append(gbar);
+
+    // Wieża magi: zaklęcie wybrane przy budowie talii stoi osobno, nie w wachlarzu ręki.
+    const towerIdx = me().hand.findIndex(c => c.orb);
+    const hand = E('div', { class: 'hand' });
+    // Wieża magi: pierwsza karta wachlarza, oddzielona jedną pustą szerokością karty.
+    if (towerIdx >= 0) {
+      hand.append(E('div', { class: 'hcard tower-wrap' }, towerCardEl(towerIdx)), E('div', { class: 'hgap' }));
+    }
+    const handCards = me().hand.map((c, j) => ({ c, j })).filter(x => !x.c.orb);
+    if (!handCards.length) hand.append(E('span', { class: 'hand-empty', text: 'Brak kart w ręce' }));
+    handCards.forEach(({ c, j }, k) => {
+      const playable = myTurn() && me().mana >= c.cost;
+      const card = C.cardEl(c.cid, { cost: c.cost, sel: build && build.h === j, onclick: () => {
+        if (build) build = null;
+        startPlay(c, j);
+      } });
+      if (!playable) card.classList.add('dim');
+      card.classList.add('hand-card');
+      bindDrag(card, { kind: 'hand', j });
+      // wachlarz: karty rozłożone łukiem, środkowe wyżej
+      const n = handCards.length, mid = (n - 1) / 2, dd = k - mid;
+      const wrap = E('div', { class: 'hcard' }, card);
+      wrap.style.setProperty('--fan', 'rotate(' + (dd * 3.4).toFixed(2) + 'deg) translateY(' + (dd * dd * 2.4).toFixed(1) + 'px)');
+      wrap.style.zIndex = String(10 + k);
+      hand.append(wrap);
+    });
+    bot.append(hand);
+  }
+
+  // Karta z wieży magi (klik / przeciągnięcie gra ją jak kartę z ręki).
+  function towerCardEl(j) {
+    const c = me().hand[j];
+    const playable = myTurn() && me().mana >= c.cost;
+    const card = C.cardEl(c.cid, { cost: c.cost, sel: build && build.h === j, onclick: () => {
+      if (build) build = null;
+      startPlay(c, j);
+    } });
+    if (!playable) card.classList.add('dim');
+    card.classList.add('tower-card');
+    card.title = 'Wieża magi: ' + card.title;
+    bindDrag(card, { kind: 'hand', j });
+    return card;
+  }
+
+  function crystalsFor(mana, maxMana) {
+    const out = [];
+    const slots = Math.max(maxMana, mana, 1);
+    for (let i = 0; i < slots && i < 14; i++) {
+      let cls = 'crystal';
+      if (i < Math.min(mana, maxMana)) cls += ' on';
+      else if (i < maxMana) cls += ' spent';
+      else if (i < mana) cls += ' bonus on';
+      out.push(E('span', { class: cls }));
+    }
+    return out;
+  }
+
+  // Mulligan na środku ekranu: klik na kartę wymienia ją od razu, "Zachowaj rękę" kończy wymianę.
+  function renderMull() {
+    const box = $('#mull');
+    if (!box) return;
+    if (!V || V.phase !== 'mulligan') { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    box.classList.remove('hidden');
+    box.innerHTML = '';
+    const ready = V.me.keep;
+    const left = V.me.mullLeft;
+    const row = E('div', { class: 'mull-cards' });
+    V.me.hand.forEach((c, j) => {
+      const swappable = !ready && !c.orb && left > 0 && !mullBusy;
+      const card = C.cardEl(c.cid, { cost: c.cost, orb: c.orb, onclick: () => {
+        if (!swappable) return;
+        mullBusy = true;
+        send({ type: 'mull', replace: [j] });
+        renderMull();
+      } });
+      if (!swappable) card.classList.add('locked');
+      row.append(E('div', { class: 'mull-slot' }, card));
+    });
+    box.append(
+      E('div', { class: 'mull-title', text: ready ? 'Czekamy na przeciwnika…' : 'Wymiana kart' }),
+      E('div', { class: 'mull-sub', text: ready ? '' : (left > 0 ? `Kliknij kartę, by ją od razu wymienić (zostało ${left}).` : 'Brak wymian – zachowaj rękę.') }),
+      row,
+      ready ? null : E('button', { class: 'btn gold big', text: 'Zachowaj rękę', onclick: () => {
+        mullBusy = false;
+        send({ type: 'keep' });
+      } }));
+  }
+
+  function showGy(who) {
+    const cards = who === seat ? V.me.gy : V.opp.gy;
+    const list = E('div', { class: 'list' });
+    cards.forEach((cid, idx) => {
+      const canRevive = who === seat && cid === 'c_karma' && !build && myTurn();
+      list.append(E('div', { style: 'display:flex;flex-direction:column;gap:6px' }, C.cardEl(cid, { small: true }),
+        canRevive ? E('button', { text: 'Wskrześ (2 many)', onclick: () => startGyRevive(idx) }) : null));
+    });
+    C.openModal(E('div', {},
+      E('h3', { text: who === seat ? 'Twój cmentarz' : 'Cmentarz przeciwnika' }),
+      cards.length ? list : E('p', { class: 'muted', text: 'Pusto.' }),
+      E('div', { class: 'row' }, E('button', { text: 'Zamknij', onclick: C.closeModal }))));
+  }
+
+  function renderOrderModal() {
+    const p = V.pending;
+    if (p && p.kind === 'order' && p.mine) {
+      if (!orderOpen) { orderOpen = true; orderPick = []; showOrder(); }
+    } else if (orderOpen) {
+      orderOpen = false;
+      orderPick = null;
+      C.closeModal();
+    }
+  }
+  function showOrder() {
+    const p = V.pending;
+    const list = E('div', { class: 'list' });
+    const tgt = p.target != null ? unitById(p.target) : null;
+    const targetCard = tgt ? E('div', { class: 'order-target' }, E('div', { class: 'muted small', text: 'Atakowana jednostka:' }), C.cardEl(tgt.cid, { small: true })) : null;
+    const draw = () => {
+      list.innerHTML = '';
+      for (const uid of p.defenders) {
+        const u = unitById(uid);
+        if (!u) continue;
+        const pos = orderPick.indexOf(uid);
+        list.append(C.cardEl(u.cid, { small: true, sel: pos >= 0, count: pos >= 0 ? pos + 1 : null, onclick: () => {
+          if (pos >= 0) orderPick.splice(pos, 1); else orderPick.push(uid);
+          draw();
+        } }));
+      }
+    };
+    draw();
+    C.openModal(E('div', {},
+      E('h3', { text: 'Atak grupowy – ustaw kolejność kontrataku' }),
+      targetCard,
+      E('p', { class: 'muted', text: `Kontratak celu: ${p.dmg}. Kliknij atakujących wręcz w kolejności: pierwszy dostaje kontratak, nadmiar idzie na następnego.` }),
+      list,
+      (p.info && p.info.length) ? E('div', { class: 'order-info' },
+        E('div', { class: 'muted small', text: 'Dystansowe – bez kontrataku, tylko dokładają do sumy:' }),
+        E('div', { class: 'list' }, ...p.info.map(uid => { const u = unitById(uid); return u ? C.cardEl(u.cid, { small: true }) : null; }))) : null,
+      E('p', { class: 'muted small', text: `Suma obrażeń atakujących w cel: ${p.total != null ? p.total : '?'}` }),
+      E('div', { class: 'row' },
+        E('button', { class: 'primary', text: 'Potwierdź kolejność', onclick: () => {
+          const rest = p.defenders.filter(id => !orderPick.includes(id));
+          const order = [...orderPick, ...rest];
+          orderOpen = false;
+          orderPick = null;
+          C.closeModal();
+          send({ type: 'order', order });
+        } }),
+        E('button', { text: 'Wyczyść', onclick: () => { orderPick = []; draw(); } }))));
+  }
+
+  // ---------- efekty: animacje i liczby obrażeń ----------
+  function floatText(anchor, text, cls) {
+    if (!anchor) return;
+    const r = anchor.getBoundingClientRect();
+    const t = document.createElement('div');
+    t.className = 'float-num ' + (cls || '');
+    t.textContent = text;
+    t.style.left = (r.left + r.width / 2) + 'px';
+    t.style.top = (r.top + r.height * 0.3) + 'px';
+    document.body.append(t);
+    setTimeout(() => t.remove(), 1100);
+  }
+  // Przed przerysowaniem: kopie zniknących jednostek i pozycje wszystkich jednostek na ekranie.
+  function collectGhosts(events) {
+    const out = [];
+    for (const ev of events || []) {
+      if (ev.k !== 'die') continue;
+      const node = lastNodes.get(ev.uid);
+      // Zapamiętujemy miejsce jednostki sprzed zgonu, żeby duch zginął w tym samym miejscu.
+      if (node) out.push({ uid: ev.uid, ghost: node.cloneNode(true), row: lastRows.get(ev.uid), rect: node.getBoundingClientRect() });
+    }
+    return out;
+  }
+  function snapshotRects() {
+    const m = new Map();
+    document.querySelectorAll('#board .bu[data-uid]').forEach(n => m.set(Number(n.dataset.uid), n.getBoundingClientRect()));
+    return m;
+  }
+
+  // Kiedy każdy cel dostaje cios (ms od zdarzenia). Klucz: uid jednostki albo 'w<seat>' dla muru.
+  function hitTimes(events) {
+    const m = new Map();
+    for (const ev of events || []) {
+      if (ev.k !== 'attack') continue;
+      const at = (ev.counter ? 260 : 0) + (ev.ranged ? 300 : 200);
+      const t = ev.to != null ? unitById(ev.to) : null;
+      const key = t && t.tower ? 'w' + t.owner : ev.to;
+      if (key == null) continue;
+      m.set(key, Math.max(m.get(key) || 0, at));
+    }
+    return m;
+  }
+  const centerOf = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+  const nodeOf = (uid) => document.querySelector(`#board .bu[data-uid="${uid}"]`);
+  const wallOf = (seat) => document.querySelector(`.row-line[data-row="${edgeRowOfWall(seat)}"] .wall-card`);
+
+  // Wypad w stronę celu (jak w Hearthstone): atakujący podbiega, uderza i wraca.
+  function lunge(from, tc) {
+    const a = centerOf(from.getBoundingClientRect());
+    from.style.setProperty('--lx', ((tc.x - a.x) * 0.5).toFixed(1) + 'px');
+    from.style.setProperty('--ly', ((tc.y - a.y) * 0.5).toFixed(1) + 'px');
+    const row = from.closest('.row-line');
+    if (row) row.classList.add('fx-top');
+    from.classList.remove('lunge'); void from.offsetWidth; from.classList.add('lunge');
+    setTimeout(() => { from.classList.remove('lunge'); if (row) row.classList.remove('fx-top'); }, 480);
+  }
+  // Strzał z dystansu: cofnięcie strzelca i lecąca strzała do celu.
+  function shoot(from, tc) {
+    const a = centerOf(from.getBoundingClientRect());
+    from.classList.remove('recoil'); void from.offsetWidth; from.classList.add('recoil');
+    setTimeout(() => from.classList.remove('recoil'), 260);
+    const dx = tc.x - a.x, dy = tc.y - a.y;
+    const p = document.createElement('div');
+    p.className = 'proj';
+    p.style.left = a.x + 'px';
+    p.style.top = a.y + 'px';
+    p.style.setProperty('--dx', dx.toFixed(1) + 'px');
+    p.style.setProperty('--dy', dy.toFixed(1) + 'px');
+    p.style.setProperty('--ang', (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1) + 'deg');
+    document.body.append(p);
+    sfx('shot');
+    setTimeout(() => p.remove(), 330);
+  }
+  function hitFlash(n) {
+    if (!n) return;
+    n.classList.remove('impact'); void n.offsetWidth; n.classList.add('impact');
+    setTimeout(() => n.classList.remove('impact'), 480);
+  }
+  // Śmierć: jednostka drży, pęka, odpada w dół, a wokół lecą odłamki i pierścień.
+  function showDeath(g) {
+    const row = rowEls[g.row];
+    const slots = row && row.querySelector('.row-slots');
+    if (!slots) return;
+    g.ghost.classList.remove('hit', 'impact', 'play', 'sel', 'group', 'cand', 'cand-atk', 'drag-src', 'drop-hover', 'used');
+    g.ghost.classList.add('dying');
+    // Duch zostaje dokładnie w miejscu jednostki (zamiast trafić na koniec rzędu).
+    if (g.rect) {
+      const sr = slots.getBoundingClientRect();
+      if (getComputedStyle(slots).position === 'static') slots.style.position = 'relative';
+      Object.assign(g.ghost.style, {
+        position: 'absolute', margin: '0', zIndex: '6',
+        left: (g.rect.left - sr.left) + 'px', top: (g.rect.top - sr.top) + 'px',
+        width: g.rect.width + 'px', height: g.rect.height + 'px',
+      });
+    }
+    slots.append(g.ghost);
+    row.classList.add('fx-top');
+    setTimeout(() => row.classList.remove('fx-top'), 1000);
+    const c = centerOf(g.ghost.getBoundingClientRect());
+    burst(c.x, c.y);
+    sfx('die');
+    setTimeout(() => g.ghost.remove(), 1000);
+  }
+  function burst(cx, cy) {
+    const put = (el, ms) => { el.style.left = cx + 'px'; el.style.top = cy + 'px'; document.body.append(el); setTimeout(() => el.remove(), ms); };
+    put(Object.assign(document.createElement('div'), { className: 'fx-ring' }), 650);
+    put(Object.assign(document.createElement('div'), { className: 'fx-skull', textContent: '💀' }), 950);
+    for (let i = 0; i < 12; i++) {
+      const s = document.createElement('i');
+      s.className = 'fx-shard';
+      const ang = (i / 12) * Math.PI * 2 + Math.random() * 0.5;
+      const dist = 60 + Math.random() * 70;
+      s.style.setProperty('--sx', (Math.cos(ang) * dist).toFixed(1) + 'px');
+      s.style.setProperty('--sy', (Math.sin(ang) * dist - 20).toFixed(1) + 'px');
+      s.style.setProperty('--sr', (Math.random() * 720 - 360).toFixed(0) + 'deg');
+      put(s, 820);
+    }
+  }
+
+  // Animacje i liczby po przerysowaniu planszy: wypad/strzał, cios, obrażenia, śmierć.
+  function playFx(events, ghosts, rects) {
+    const at = hitTimes(events);
+    const keyOf = (uid) => { const t = uid != null ? unitById(uid) : null; return t && t.tower ? 'w' + t.owner : uid; };
+    const elOf = (key) => (typeof key === 'string' ? wallOf(Number(key.slice(1))) : nodeOf(key));
+    for (const ev of events || []) {
+      if (ev.k === 'attack') {
+        setTimeout(() => {
+          const from = nodeOf(ev.from);
+          const toEl = ev.to != null ? elOf(keyOf(ev.to)) : null;
+          const r = toEl ? toEl.getBoundingClientRect() : (ev.to != null && rects.get(ev.to));
+          if (!from || !r) return;
+          const tc = centerOf(r);
+          if (ev.ranged) shoot(from, tc); else lunge(from, tc);
+        }, ev.counter ? 260 : 0);
+      }
+      if (ev.k === 'dmg') setTimeout(() => { floatText(nodeOf(ev.uid), '-' + ev.n, 'dmg'); sfx('hit'); }, at.get(ev.uid) || 0);
+      if (ev.k === 'wall') {
+        setTimeout(() => {
+          floatText(wallOf(ev.seat), '-' + ev.n, 'wall');
+          sfx('wall');
+        }, at.get('w' + ev.seat) || 0);
+      }
+      if (ev.k === 'turn') sfx('turn');
+      if (ev.k === 'play') sfx('play');
+    }
+    for (const [key, ms] of at) setTimeout(() => hitFlash(elOf(key)), ms);
+    for (const g of ghosts) setTimeout(() => showDeath(g), at.get(g.uid) || 0);
+  }
+
+  // Epickie efekty pogody: wstrząs, napis i błysk rzędu.
+  function epicWeather(kind, r) {
+    const board = $('#board');
+    if (board) { board.classList.remove('quake'); void board.offsetWidth; board.classList.add('quake'); }
+    showBanner(kind === 'fire' ? '🔥 POLE PŁONIE! 🔥' : '🌊 POLE ZATOPIONE! 🌊', 1800);
+    sfx(kind === 'fire' ? 'hit' : 'wall');
+    const row = document.querySelector('.row-line[data-row="' + r + '"]');
+    if (row) { row.classList.add('epic-' + kind); setTimeout(() => row.classList.remove('epic-' + kind), 1800); }
+  }
+  function showBanner(text, ms = 1500) {
+    const b = $('#banner');
+    b.textContent = text;
+    b.classList.remove('hidden');
+    b.style.animation = 'none';
+    void b.offsetWidth;
+    b.style.animation = '';
+    clearTimeout(bannerTimer);
+    if (ms) bannerTimer = setTimeout(() => b.classList.add('hidden'), ms);
+  }
+
+  function startClock() {
+    clearInterval(clock);
+    clock = setInterval(() => {
+      const t = $('#timer');
+      if (!t || !V) return;
+      if (V.phase !== 'play') { t.textContent = ''; return; }
+      const left = timeLeft();
+      t.textContent = `⏱ ${left} s`;
+      t.classList.toggle('low', left <= 15);
+    }, 500);
+  }
+
+  // ---------- API dla app.js ----------
+  window.Board = {
+    start(ctx) {
+      C = ctx;
+      seat = ctx.seat;
+      oppBot = !!(ctx.opp && ctx.opp.bot);
+      V = ctx.view;
+      sel = null; build = null; groupMode = false; mullBusy = false; orderOpen = false; orderPick = null; overShown = false;
+      turnNo = V.turnNo; turnStartedAt = Date.now();
+      $('#banner').classList.add('hidden');
+      window.Art.setMeadow();
+      if (window.Decor) window.Decor.ambient();
+      startClock();
+      render();
+      if (V.phase === 'play' && V.active === seat) showBanner('TWOJA TURA');
+    },
+    update(view, events) {
+      if (!C) return;
+      const prevActive = V ? V.active : -1;
+      const oldWeather = V ? V.weather : null;
+      const oldCid = new Map();
+      if (V) for (const row of V.rows) for (const u of row.units) oldCid.set(u.uid, u.cid);
+      const nameOf = (uid) => { const c = oldCid.get(uid) || (unitById(uid) || {}).cid; return c ? cardName(c) : '?'; };
+      for (const it of histEntries(events, nameOf)) historyItems.push(it);
+      if (historyItems.length > 60) historyItems.splice(0, historyItems.length - 60);
+      const rects = snapshotRects();
+      const ghosts = collectGhosts(events);
+      V = view;
+      if (V.turnNo !== turnNo) { turnNo = V.turnNo; turnStartedAt = Date.now(); }
+      if (V.active !== prevActive && V.phase === 'play') {
+        if (V.active === seat) showBanner('TWOJA TURA');
+        else showBanner('TURA PRZECIWNIKA', 1100);
+      }
+      newUids = new Set();
+      for (const ev of events || []) if (ev.k === 'play' || ev.k === 'summon') newUids.add(ev.uid);
+      if (oldWeather) {
+        view.weather.forEach((w, r) => {
+          const was = oldWeather[r] || [];
+          if (w.includes('fire') && !was.includes('fire')) epicWeather('fire', r);
+          if (w.includes('water') && !was.includes('water')) epicWeather('water', r);
+        });
+      }
+      for (const ev of events || []) {
+        if (ev.k === 'capture') C.toast(`Przejęto rząd ${ev.row + 1}`);
+        if (ev.k === 'reveal' && ev.seat === seat) C.toast('Podgląd talii: ' + ev.cards.map(cid => cardDef(cid).name).join(', '));
+      }
+      mullBusy = false;
+      if (sel && !unitById(sel.uid)) sel = null;
+      if (build && (!myTurn() || (build.kind === 'play' && build.h >= me().hand.length))) build = null;
+      render();
+      playFx(events || [], ghosts, rects);
+      setTimeout(() => { hits.clear(); newUids = new Set(); }, 700);
+    },
+    over(view, winner, you) {
+      if (!C) return;
+      V = view;
+      sel = null; build = null;
+      render();
+      if (overShown) return;
+      overShown = true;
+      sfx(winner === you ? 'turn' : 'wall');
+      showBanner(winner === you ? 'ZWYCIĘSTWO!' : 'PORAŻKA', 0);
+    },
+    error(msg) {
+      if (/Teraz nie jest|Za mało|zasięg|Nie możesz|Brak|Ten rząd|już działała|Czekamy/.test(msg)) sel = null;
+      render();
+    },
+    emote(sd, key) { emoteLocal(sd, key); },
+    showGy,
+  };
+})();

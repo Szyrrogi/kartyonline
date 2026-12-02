@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kartyonline</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="toast" class="toast hidden"></div>
+  <div id="modal" class="modal hidden"><div class="modal-box" id="modal-box"></div></div>
+
+  <!-- LOGOWANIE (bez konta – tylko nazwa) -->
+  <section id="screen-login" class="screen bg-tavern">
+    <div class="login-wrap">
+      <div class="logo-big">KARTYONLINE</div>
+      <div class="logo-sub">karcianka fantasy · wersja testowa</div>
+      <div class="panel gold-frame login-panel">
+        <div class="auth-tabs">
+          <button id="auth-tab-login" class="chip on" type="button">Zaloguj</button>
+          <button id="auth-tab-reg" class="chip" type="button">Załóż konto</button>
+        </div>
+        <label class="field-label">Nazwa konta
+          <input id="acc-login" maxlength="20" placeholder="np. Igor" autocomplete="username">
+        </label>
+        <label class="field-label">Hasło
+          <input id="acc-pass" type="password" maxlength="100" autocomplete="current-password">
+        </label>
+        <button id="btn-acc" class="btn gold big" type="button">Zaloguj się</button>
+        <p id="acc-hint" class="muted small"></p>
+        <hr class="auth-sep">
+        <label class="field-label">Albo zagraj bez konta – nazwa wojownika
+          <input id="name-input" maxlength="20" placeholder="np. Igor" autocomplete="off">
+        </label>
+        <button id="btn-enter" class="btn" type="button">Graj jako gość</button>
+        <p class="muted small">Gość nie ma znajomych. Dane zapisują się w tej przeglądarce.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- MENU GŁÓWNE -->
+  <section id="screen-menu" class="screen bg-tavern hidden">
+    <header class="hs-top">
+      <div class="logo">KARTYONLINE</div>
+      <nav class="tabs">
+        <button class="tab active" data-go="menu">Graj</button>
+        <button class="tab" data-go="shop">Sklep</button>
+        <button class="tab" data-go="collection">Kolekcja</button>
+        <button class="tab" data-go="friends">Znajomi</button>
+        <button class="tab" data-go="rules">Zasady</button>
+      </nav>
+      <div class="me-box">
+        <span class="res gold-res" title="Złoto"><i class="ico-coin"></i><b id="m-gold">0</b></span>
+        <span class="res dust-res" title="Pył"><i class="ico-dust"></i><b id="m-dust">0</b></span>
+        <span class="avatar" id="m-avatar">⚔️</span>
+        <span id="m-name" class="pname"></span>
+        <button id="m-login" class="small-btn" type="button">Zaloguj / załóż konto</button>
+      </div>
+    </header>
+
+    <div class="menu-head"><span class="orn"></span><h2>Wybierz tryb walki</h2><span class="orn"></span></div>
+    <main class="menu-stage">
+      <div class="mode-col">
+        <button class="mode-card online" data-go="queue">
+          <span class="mode-ico">⚔️</span>
+          <span class="mode-txt"><b>Szukaj gry</b><small>losowy przeciwnik online</small></span>
+          <span class="mode-go">GRAJ ›</span>
+        </button>
+        <button class="mode-card room" data-go="room">
+          <span class="mode-ico">🔑</span>
+          <span class="mode-txt"><b>Pokój z kodem</b><small>zagraj z kolegą na kod</small></span>
+          <span class="mode-go">OTWÓRZ ›</span>
+        </button>
+        <button class="mode-card bot-easy" data-go="bot-easy">
+          <span class="mode-ico">🛡️</span>
+          <span class="mode-txt"><b>Trener</b><small>bot – na rozgrzewkę</small></span>
+          <span class="mode-go">WALCZ ›</span>
+        </button>
+        <button class="mode-card bot-hard" data-go="bot-hard">
+          <span class="mode-ico">🐉</span>
+          <span class="mode-txt"><b>Mistrz</b><small>bot – prawdziwe wyzwanie</small></span>
+          <span class="mode-go">WALCZ ›</span>
+        </button>
+      </div>
+      <aside class="deck-col panel gold-frame">
+        <h3>Talia do walki</h3>
+        <select id="default-deck" class="wide"></select>
+        <div id="deck-preview" class="deck-preview"></div>
+        <div class="row">
+          <button data-go="decks" class="btn">Edytuj talie</button>
+        </div>
+        <p id="conn" class="muted small"></p>
+      </aside>
+    </main>
+  </section>
+
+  <!-- Kolejka / pokój -->
+  <section id="screen-lobby" class="screen bg-tavern hidden">
+    <div class="panel gold-frame narrow">
+      <h2 id="lobby-title">Szukanie przeciwnika…</h2>
+      <div id="lobby-code" class="code hidden"></div>
+      <p id="lobby-text" class="muted"></p>
+      <div class="room-join hidden" id="join-box">
+        <input id="join-code" maxlength="5" placeholder="Kod pokoju">
+        <button id="btn-join" class="btn">Dołącz</button>
+      </div>
+      <button id="btn-cancel" class="btn">Anuluj</button>
+    </div>
+  </section>
+
+  <!-- Talie -->
+    <!-- Sklep -->
+  <section id="screen-shop" class="screen bg-tavern hidden">
+    <header class="hs-top">
+      <div class="logo small">KARTYONLINE</div>
+      <nav class="tabs">
+        <button class="tab" data-go="menu">Graj</button>
+        <button class="tab active" data-go="shop">Sklep</button>
+        <button class="tab" data-go="collection">Kolekcja</button>
+        <button class="tab" data-go="friends">Znajomi</button>
+        <button class="tab" data-go="rules">Zasady</button>
+      </nav>
+      <div class="me-box">
+        <span class="res gold-res"><i class="ico-coin"></i><b id="s-gold"></b></span>
+        <span class="res dust-res"><i class="ico-dust"></i><b id="s-dust"></b></span>
+      </div>
+    </header>
+    <div class="shop-stage">
+      <div class="pack-shelf panel gold-frame">
+        <div class="pack-art" id="pack-art"><div class="pack-title">Paczka kart</div><div class="pack-sub">5 kart · 1% legenda · 10% rzadka</div><div class="pack-sigil">✦</div></div>
+        <div class="row wrap pack-btns">
+          <button id="btn-buy-pack" class="btn gold big">Kup 1 · 100 zł</button>
+          <button id="btn-buy-pack5" class="btn big">Kup 5 · 500 zł</button>
+        </div>
+        <button id="btn-test-gold" class="btn small-btn">+1000 zł (test)</button>
+        <p class="muted small">Karty z paczek trafiają do kolekcji. Nadmiar rozbijesz na pył w zakładce Kolekcja.</p>
+        <p id="shop-guest-note" class="muted small hidden">Gość nie kupuje paczek. Załóż konto na ekranie logowania.</p>
+      </div>
+      <div class="panel gold-frame shop-info">
+        <h3>Jak to działa</h3>
+        <ul class="rules-mini">
+          <li>Paczka kosztuje <b>100 zł</b> i zawiera <b>5 kart</b>.</li>
+          <li>Każda karta: <b>1%</b> legendarna, <b>10%</b> rzadka, reszta zwykła.</li>
+          <li>Rozbicie karty daje pył: zwykła 5 · rzadka 20 · legendarna 100.</li>
+          <li>Wytworzenie karty kosztuje pył: 40 / 100 / 400. Robisz to w Kolekcji.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Kolekcja (z taliami) -->
+  <section id="screen-collection" class="screen bg-tavern hidden">
+    <header class="hs-top">
+      <div class="logo small">KARTYONLINE</div>
+      <nav class="tabs">
+        <button class="tab" data-go="menu">Graj</button>
+        <button class="tab" data-go="shop">Sklep</button>
+        <button class="tab active" data-go="collection">Kolekcja</button>
+        <button class="tab" data-go="friends">Znajomi</button>
+        <button class="tab" data-go="rules">Zasady</button>
+      </nav>
+      <div class="me-box">
+        <span class="res gold-res"><i class="ico-coin"></i><b id="s-gold"></b></span>
+        <span class="res dust-res"><i class="ico-dust"></i><b id="s-dust"></b></span>
+      </div>
+    </header>
+    <div class="coll-layout">
+      <aside class="panel gold-frame coll-decks">
+        <h3>Twoje talie</h3>
+        <div id="deck-list"></div>
+        <button id="btn-new-deck" class="btn gold">+ Nowa talia</button>
+      </aside>
+      <main class="panel gold-frame coll-main">
+        <div id="collection-view">
+          <div class="coll-tools">
+            <input id="coll-search" class="coll-search" type="search" placeholder="Szukaj: nazwa, efekt, słowo kluczowe (np. ruchliwość)…" autocomplete="off">
+            <span class="muted small" id="coll-count"></span>
+          </div>
+          <div id="coll-filters" class="coll-filters"></div>
+          <p class="muted small">Kliknij kartę, żeby zobaczyć ją w dużym rozmiarze. Pod kartą: <b>Stwórz</b> (za pył) i <b>Zniszcz</b> (na pył). Szare karty są nieposiadane.</p>
+          <div id="coll-grid" class="grid coll-grid"></div>
+        </div>
+        <div id="deck-view" class="hidden">
+          <button id="btn-back-coll" class="btn">← Wróć do kolekcji</button>
+          
+        <div id="deck-create" class="hidden">
+          <h3>Nowa talia</h3>
+          <label class="create-name-row">Nazwa:
+            <input id="create-name" maxlength="30" placeholder="np. Stalowa straż" class="grow">
+          </label>
+          <h4>Frakcja</h4>
+          <div id="create-factions" class="icon-grid"></div>
+          <h4>Szkoła magii</h4>
+          <div id="create-schools" class="icon-grid"></div>
+          <div class="row create-actions">
+            <button id="btn-create-deck" class="btn gold big" disabled>Stwórz talię</button>
+            <button id="btn-create-cancel" class="btn">Anuluj</button>
+          </div>
+        </div>
+        <div id="deck-empty" class="muted hidden">
+          <p>Wybierz talię z listy po lewej, albo stwórz nową.</p>
+        </div>
+        <div id="builder" class="hidden">
+          <div class="row wrap">
+            <input id="deck-name" maxlength="30" placeholder="Nazwa talii" class="grow">
+          </div>
+          <div class="row wrap">
+            <div class="chips" id="faction-chips"></div>
+          </div>
+          <div class="row wrap">
+            <div class="chips" id="school-chips"></div>
+          </div>
+          <div class="orb-box">
+            <h4>Zaklęcie w wieży magi <small class="muted">(jedno zaklęcie Twojej szkoły, spoza talii, od startu w ręce; kliknij, żeby wybrać lub zdjąć)</small></h4>
+            <div id="orb-picker"></div>
+          </div>
+          <div id="deck-status" class="status"></div>
+          <div class="builder-cols">
+            <div>
+              <h4>Dostępne karty <small class="muted">(klik = dodaj, Shift+klik = usuń)</small></h4>
+              <div id="pool" class="grid"></div>
+            </div>
+            <div>
+              <h4>Talia <span id="deck-count"></span></h4>
+              <div id="deck-cards" class="list"></div>
+              <div class="row">
+                <button id="btn-save-deck" class="btn gold">Zapisz talię</button>
+                <button id="btn-clear-deck" class="btn">Wyczyść</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      
+        </div>
+      </main>
+    </div>
+  </section>
+
+  <!-- Znajomi: lista, zaproszenia, wyzwania, podgląd gry -->
+  <section id="screen-friends" class="screen bg-tavern hidden">
+    <header class="hs-top">
+      <div class="logo small">KARTYONLINE</div>
+      <nav class="tabs">
+        <button class="tab" data-go="menu">Graj</button>
+        <button class="tab" data-go="shop">Sklep</button>
+        <button class="tab" data-go="collection">Kolekcja</button>
+        <button class="tab active" data-go="friends">Znajomi</button>
+        <button class="tab" data-go="rules">Zasady</button>
+      </nav>
+      <div class="me-box">
+        <span class="res gold-res"><i class="ico-coin"></i><b id="f-gold"></b></span>
+        <span class="res dust-res"><i class="ico-dust"></i><b id="f-dust"></b></span>
+      </div>
+    </header>
+    <div class="friends-layout">
+      <aside class="panel gold-frame friends-side">
+        <div id="acc-only">
+          <h3>Dodaj znajomego</h3>
+          <div class="row">
+            <input id="friend-login" maxlength="20" placeholder="nazwa konta" class="grow" autocomplete="off">
+            <button id="btn-friend-add" class="btn gold" type="button">Dodaj</button>
+          </div>
+          <h3>Zaproszenia</h3>
+          <div id="friend-in"></div>
+          <h3>Wysłane</h3>
+          <div id="friend-out"></div>
+        </div>
+        <div id="guest-only" class="hidden">
+          <h3>Wyzwij gracza</h3>
+          <p class="muted small">Wpisz nazwę konta gracza, który jest online.</p>
+          <div class="row">
+            <input id="chal-login" maxlength="20" placeholder="nazwa konta" class="grow" autocomplete="off">
+            <button id="btn-chal" class="btn gold" type="button">Wyzwij</button>
+          </div>
+        </div>
+      </aside>
+      <main class="panel gold-frame friends-main">
+        <h3>Znajomi</h3>
+        <div id="friend-list" class="friend-list"></div>
+        <p class="muted small">Wyzwanie idzie Twoją domyślną talią z menu. Oglądać można znajomego, który właśnie gra.</p>
+      </main>
+    </div>
+  </section>
+
+  <!-- Zasady -->
+  <section id="screen-rules" class="screen bg-tavern hidden">
+    <header class="hs-top">
+      <div class="logo small">KARTYONLINE</div>
+      <nav class="tabs">
+        <button class="tab" data-go="menu">Graj</button>
+        <button class="tab" data-go="shop">Sklep</button>
+        <button class="tab" data-go="collection">Kolekcja</button>
+        <button class="tab" data-go="friends">Znajomi</button>
+        <button class="tab active" data-go="rules">Zasady</button>
+      </nav>
+      <div class="me-box"></div>
+    </header>
+    <div class="panel gold-frame rules" id="rules-text"></div>
+  </section>
+
+  <!-- Gra -->
+  <section id="screen-game" class="screen hidden">
+    <div id="game-top" class="game-top"></div>
+    <div class="board-wrap">
+      <div id="banner" class="banner hidden"></div>
+      <div id="board" class="board"></div>
+      <div id="mull" class="mull hidden"></div>
+    </div>
+    <div id="game-bottom" class="game-bottom"></div>
+  </section>
+
+  <script src="/shared/rules.js"></script>
+  <script src="/js/art.js"></script>
+  <script src="/js/decor.js"></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/board.js"></script>
+</body>
+</html>
