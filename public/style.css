@@ -1736,3 +1736,36 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 #screen-game .hcard.tower-wrap { margin: 0; }
 #screen-game .hcard.tower-wrap .card { box-shadow: 0 0 16px #f2c14e, 0 0 4px #000; }
 #screen-game .hcard.tower-wrap .card.dim { filter: none; opacity: .55; }
+
+/* ---- ulepszenia grafiki: tła ekranów, okładka paczki, ikony waluty ---- */
+.bg-login {
+  min-height: 100vh;
+  background:
+    linear-gradient(rgba(12, 7, 3, .35), rgba(12, 7, 3, .8)),
+    url("/img/ui/tlo_logowanie.png") center / cover fixed no-repeat,
+    #140d07;
+}
+.bg-kolekcja {
+  min-height: 100vh;
+  background:
+    linear-gradient(rgba(12, 7, 3, .6), rgba(12, 7, 3, .88)),
+    url("/img/ui/tlo_kolekcja.png") center / cover fixed no-repeat,
+    #140d07;
+}
+.bg-zapas {
+  min-height: 100vh;
+  background:
+    linear-gradient(rgba(12, 7, 3, .55), rgba(12, 7, 3, .86)),
+    url("/img/ui/menu_tlo_2.jpg") center / cover fixed no-repeat,
+    #140d07;
+}
+.pack-art {
+  background:
+    linear-gradient(rgba(10, 6, 2, .15), rgba(10, 6, 2, .65)),
+    url("/img/ui/okladka_paczki.png") center / cover no-repeat;
+}
+.ico-coin, .ico-dust {
+  background: url("/img/ui/ikona_zloto.png") center / cover no-repeat;
+  box-shadow: 0 0 6px #f2c14e88;
+}
+.ico-dust { background-image: url("/img/ui/ikona_pyl.png"); box-shadow: 0 0 6px #b48cff88; }
