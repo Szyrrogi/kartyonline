@@ -1769,3 +1769,9 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
   box-shadow: 0 0 6px #f2c14e88;
 }
 .ico-dust { background-image: url("/img/ui/ikona_pyl.png"); box-shadow: 0 0 6px #b48cff88; }
+
+/* ---- obramówki SVG (js/frames.js): legenda, rzadka, zwykła, szkoły magii ----
+   Ramka leży pod treścią karty; stare pierścienie CSS są wyłączone dla kart z klasą fr. */
+.card.fr { background: none; border: none; isolation: isolate; }
+.card.fr::before { display: none; }
+.card.fr > .frame { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; overflow: visible; }

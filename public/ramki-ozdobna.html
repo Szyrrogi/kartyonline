@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Ozdobna ramka zaklęć</title>
+<style>
+  body { margin: 0; padding: 24px; background: #120c07; color: #f2e6c4; font-family: system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 18px; color: #f2c14e; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, 250px); gap: 22px; }
+  .item { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .item .lbl { font-size: 14px; font-weight: 700; color: #f2c14e; text-align: center; }
+
+  /* karta: 5 warstw — tekstura, złota listwa, wnętrze, ozdoby narożne, zawartość */
+  .sc { position: relative; width: 224px; height: 316px; }
+  .layer { position: absolute; inset: 0; }
+  .ring { background: var(--tex) center / cover; clip-path: var(--out); filter: drop-shadow(0 12px 16px #000d); }
+  .gold { inset: 5px; background: linear-gradient(135deg, #fff2b0, #c8902a 35%, #6b4310 55%, #e8b84a 80%, #fff2b0); clip-path: var(--mid); }
+  .body { inset: 11px; background: radial-gradient(ellipse at 50% 20%, #26394a, #0a1118 75%); clip-path: var(--in); box-shadow: inset 0 0 18px #000a; }
+  .deco { pointer-events: none; }
+  .rivet { position: absolute; width: 11px; height: 11px; border-radius: 50%; transform: translate(-50%, -50%);
+    background: radial-gradient(circle at 35% 35%, #fff6c8, #d19a35 45%, #5a3a0c 100%); box-shadow: 0 0 0 1px #2a1a05, 0 2px 4px #000; }
+  .gem { position: absolute; left: 50%; top: 0; width: 16px; height: 16px; transform: translate(-50%, -50%) rotate(45deg);
+    background: radial-gradient(circle at 35% 35%, #ffffff, #7fd6ff 40%, #1a4a7a 100%); border: 2px solid #f2c14e; box-shadow: 0 0 10px #7fd6ffaa; }
+  .art { position: absolute; left: 28px; right: 28px; top: 30px; height: 124px; border-radius: 8px; background: url("/img/cards/s_f1.png") center 30% / cover; box-shadow: 0 0 0 2px #c8902a, 0 0 0 3px #2a1a05; }
+  .nm { position: absolute; left: 28px; right: 28px; top: 162px; text-align: center; font-weight: 800; font-size: 13px; color: #fff3c6; text-shadow: 0 1px 2px #000; }
+  .tx { position: absolute; left: 28px; right: 28px; top: 186px; bottom: 30px; border-radius: 8px; background: #0b1218; border: 1px solid #c8902a55; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #e8dcc0; text-align: center; }
+</style>
+</head>
+<body>
+<h1>Ozdobne ramki zaklęć (powiedz który numer tekstury)</h1>
+<div class="grid" id="g"></div>
+<script>
+  const OUT = 'polygon(0 4%, 14% 0, 36% 3%, 50% 0, 64% 3%, 86% 0, 100% 4%, 100% 96%, 86% 100%, 64% 97%, 50% 100%, 36% 97%, 14% 100%, 0 96%)';
+  const MID = 'polygon(0 6%, 14% 2%, 36% 5%, 50% 2%, 64% 5%, 86% 2%, 100% 6%, 100% 94%, 86% 98%, 64% 95%, 50% 98%, 36% 95%, 14% 98%, 0 94%)';
+  const IN  = 'polygon(0 8%, 14% 4%, 36% 7%, 50% 4%, 64% 7%, 86% 4%, 100% 8%, 100% 92%, 86% 96%, 64% 93%, 50% 96%, 36% 93%, 14% 96%, 0 92%)';
+  const names = ['runiczny kamień','patynowany brąz','obsydian ze złotem','splątane drewno','lodowy kryształ','lawa','ametyst','kość','gotycka filigrana','pergamin','pióra wiatru','burzowe chmury'];
+  const g = document.getElementById('g');
+  names.forEach((n, i) => {
+    const k = i + 1;
+    const corners = [[8,6],[92,6],[8,94],[92,94]].map(([x,y]) => `<div class="rivet" style="left:${x}%;top:${y}%"></div>`).join('');
+    g.insertAdjacentHTML('beforeend', `
+      <div class="item">
+        <div class="sc" style="--tex: url(/img/ramki/t${k}.png); --out: ${OUT}; --mid: ${MID}; --in: ${IN}">
+          <div class="layer ring"></div>
+          <div class="layer gold"></div>
+          <div class="layer body"></div>
+          <div class="layer deco">${corners}<div class="gem"></div></div>
+          <div class="art"></div>
+          <div class="nm">Magiczny Pocisk</div>
+          <div class="tx">Zadaj 2 obrażenia.</div>
+        </div>
+        <div class="lbl">${k} – ${n}</div>
+      </div>`);
+  });
+</script>
+</body>
+</html>

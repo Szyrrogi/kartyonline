@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Ramka zaklęć — wersja mocno zdobiona</title>
+<style>
+  body { margin: 0; padding: 24px; background: #120c07; color: #f2e6c4; font-family: system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 18px; color: #f2c14e; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, 250px); gap: 22px; }
+  .item { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .item .lbl { font-size: 14px; font-weight: 700; color: #f2c14e; text-align: center; }
+  .sc { position: relative; width: 224px; height: 316px; filter: drop-shadow(0 12px 16px #000d); }
+  .sc svg { position: absolute; inset: 0; overflow: visible; }
+  .art { position: absolute; left: 32px; right: 32px; top: 38px; height: 118px; border-radius: 6px; background: url("/img/cards/s_f1.png") center 30% / cover; box-shadow: 0 0 0 2px #c8902a, 0 0 0 3px #2a1a05, 0 0 12px #000; }
+  .nm { position: absolute; left: 32px; right: 32px; top: 164px; text-align: center; font-weight: 800; font-size: 13px; color: #fff3c6; text-shadow: 0 1px 2px #000; }
+  .tx { position: absolute; left: 32px; right: 32px; top: 188px; bottom: 36px; border-radius: 6px; background: #0b1218; border: 1px solid #c8902a77; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #e8dcc0; text-align: center; }
+</style>
+</head>
+<body>
+<h1>Ramka zaklęć — mocno zdobiona (powiedz który numer tekstury)</h1>
+<div class="grid" id="g"></div>
+<script>
+const W = 224, H = 316;
+const names = ['runiczny kamień','patynowany brąz','obsydian ze złotem','splątane drewno','lodowy kryształ','lawa','ametyst','kość','gotycka filigrana','pergamin','pióra wiatru','burzowe chmury'];
+// kontur herbu (ułamki prostokąta), wcięcia na górze i na dole
+const OUT = [[0,.04],[.14,0],[.36,.03],[.5,0],[.64,.03],[.86,0],[1,.04],[1,.96],[.86,1],[.64,.97],[.5,1],[.36,.97],[.14,1],[0,.96]];
+const f = (d, fx, fy) => [d + (W - 2*d) * fx, d + (H - 2*d) * fy * (H - 2*d) / (H - 2*d) ];
+// pełna funkcja: punkt w obrębie prostokąta z odsunięciem d
+const P = (d, fx, fy) => [d + (W - 2*d) * fx, d + (H - 2*d) * fy];
+const pathOf = d => 'M' + OUT.map(([x,y]) => P(d,x,y).map(v=>v.toFixed(1)).join(' ')).join(' L') + ' Z';
+const star = (cx, cy, r) => Array.from({length:4}, (_,i) => {}); // (zarezerwowane)
+
+function rivetsEdge(d) {
+  const pts = [];
+  [[0,.12],[0,.3],[0,.5],[0,.7],[0,.88],[1,.12],[1,.3],[1,.5],[1,.7],[1,.88]].forEach(([x,y]) => pts.push(P(d,x,y)));
+  [[.25,.02],[.5,.04],[.75,.02],[.25,.98],[.5,.96],[.75,.98]].forEach(([x,y]) => pts.push(P(d,x,y)));
+  return pts.map(([x,y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.2" fill="url(#rv)" stroke="#2a1a05" stroke-width="1"/>`).join('');
+}
+function chevrons(d) {
+  let s = '';
+  for (let i = 0; i < 6; i++) {
+    const t = .18 + i * .13;
+    [[d+4, 0], [W-d-4, 0]].forEach(([x]) => {
+      const y = d + (H-2*d) * t;
+      const dir = x < W/2 ? 1 : -1;
+      s += `<path d="M${x} ${y-4} l${dir*4} 4 l${-dir*4} 4" fill="none" stroke="#c8902a" stroke-width="1.2" opacity=".85"/>`;
+    });
+  }
+  return s;
+}
+function flourish(x, y, sx, sy) {
+  return `<g transform="translate(${x} ${y}) scale(${sx} ${sy})">
+    <path d="M0 0 C10 0 18 4 18 14 C18 22 12 26 6 22 C2 19 4 13 9 14 C12 15 12 19 9 19" fill="none" stroke="#f2c14e" stroke-width="1.6"/>
+    <path d="M0 0 C0 10 4 18 14 18" fill="none" stroke="#c8902a" stroke-width="1.1"/>
+    <circle cx="0" cy="0" r="2.2" fill="url(#rv)"/></g>`;
+}
+function sunburst(cx, cy) {
+  let s = '';
+  for (let i = 0; i <= 12; i++) {
+    const a = Math.PI + (i / 12) * Math.PI;
+    const r1 = 14, r2 = i % 2 ? 22 : 28;
+    s += `<line x1="${(cx + Math.cos(a)*r1).toFixed(1)}" y1="${(cy + Math.sin(a)*r1).toFixed(1)}" x2="${(cx + Math.cos(a)*r2).toFixed(1)}" y2="${(cy + Math.sin(a)*r2).toFixed(1)}" stroke="#f2c14e" stroke-width="${i%2?1:2}" stroke-linecap="round"/>`;
+  }
+  return s;
+}
+// deterministyczne "iskry" na teksturze
+function sparkles(k) {
+  let seed = k * 9301 + 49297, s = '';
+  const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 18; i++) {
+    const x = 14 + rnd() * (W - 28), y = 14 + rnd() * (H - 28), r = .6 + rnd() * 1.4;
+    s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="#fff8d0" opacity="${(.35 + rnd()*.5).toFixed(2)}"/>`;
+  }
+  return s;
+}
+// punkty co `step` px wzdłuż konturu herbu w odsunięciu d, z normalną do wewnątrz
+function perim(d, step) {
+  const pts = OUT.map(([x,y]) => P(d,x,y));
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[(i+1) % pts.length];
+    const len = Math.hypot(bx-ax, by-ay), n = Math.max(1, Math.round(len / step));
+    const tx = (bx-ax)/len, ty = (by-ay)/len;
+    // normalna do wewnątrz (obrót o 90°, kierunek zależny od orientacji konturu)
+    const nx = -ty, ny = tx;
+    const cx = W/2, cy = H/2;
+    const sign = ((ax + bx)/2 - cx) * nx + ((ay + by)/2 - cy) * ny > 0 ? -1 : 1;
+    for (let j = 0; j < n; j++) {
+      const t = j / n;
+      out.push({ x: ax + (bx-ax)*t, y: ay + (by-ay)*t, nx: nx*sign, ny: ny*sign, tx, ty });
+    }
+  }
+  return out;
+}
+function edgeDecor(k) {
+  let s = '';
+  // 1. gęsty pas nitów: dwa rzędy
+  perim(4.5, 9).forEach(p => s += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.1" fill="url(#rv)"/>`);
+  perim(19, 18).forEach(p => s += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="1.4" fill="#f2c14e" opacity=".8"/>`);
+  // 2. rzęsy/ząbki w złotej listwie (co 5 px, prostopadle do konturu)
+  perim(4.5, 5).forEach(p => {
+    const x2 = p.x + p.nx * 3.5, y2 = p.y + p.ny * 3.5;
+    s += `<line x1="${p.x.toFixed(1)}" y1="${p.y.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#2a1a05" stroke-width=".8" opacity=".6"/>`;
+  });
+  // 3. ząbkowana frędzla na zewnątrz (półkola co 12 px)
+  perim(0.5, 12).forEach(p => {
+    const r = 3.2;
+    s += `<path d="M${(p.x - p.tx*r).toFixed(1)} ${(p.y - p.ty*r).toFixed(1)} A${r} ${r} 0 0 0 ${(p.x + p.tx*r).toFixed(1)} ${(p.y + p.ty*r).toFixed(1)}" fill="none" stroke="#f2c14e" stroke-width="1" opacity=".9"/>`;
+  });
+  // 4. romby na przerywanej linii haftu
+  perim(15, 14).forEach(p => {
+    const r = 2.4;
+    s += `<path d="M${p.x.toFixed(1)} ${(p.y-r).toFixed(1)} L${(p.x+r).toFixed(1)} ${p.y.toFixed(1)} L${p.x.toFixed(1)} ${(p.y+r).toFixed(1)} L${(p.x-r).toFixed(1)} ${p.y.toFixed(1)} Z" fill="#c8902a" stroke="#2a1a05" stroke-width=".5"/>`;
+  });
+  // 5. szewrony do środka co 10 px
+  perim(26, 10).forEach(p => {
+    const a = 3, bx = p.x + p.nx * 4, by = p.y + p.ny * 4;
+    s += `<path d="M${(p.x - p.tx*a).toFixed(1)} ${(p.y - p.ty*a).toFixed(1)} L${bx.toFixed(1)} ${by.toFixed(1)} L${(p.x + p.tx*a).toFixed(1)} ${(p.y + p.ty*a).toFixed(1)}" fill="none" stroke="#c8902a" stroke-width=".9" opacity=".7"/>`;
+  });
+  return s;
+}
+function ramka(k) {
+  const id = 'k' + k;
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+  <defs>
+    <pattern id="tx${id}" patternUnits="userSpaceOnUse" width="${W}" height="${H}">
+      <image href="/img/ramki/t${k}.png" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>
+    </pattern>
+    <linearGradient id="gold${id}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff6c8"/><stop offset=".25" stop-color="#d9a33e"/><stop offset=".5" stop-color="#6b4310"/>
+      <stop offset=".75" stop-color="#e8b84a"/><stop offset="1" stop-color="#fff2b0"/>
+    </linearGradient>
+    <radialGradient id="dark${id}" cx=".5" cy=".2" r=".9">
+      <stop offset="0" stop-color="#2a4156"/><stop offset=".7" stop-color="#0a1118"/><stop offset="1" stop-color="#05080c"/>
+    </radialGradient>
+    <radialGradient id="rv" cx=".35" cy=".35" r=".7">
+      <stop offset="0" stop-color="#fff6c8"/><stop offset=".45" stop-color="#d19a35"/><stop offset="1" stop-color="#5a3a0c"/>
+    </radialGradient>
+    <radialGradient id="gem${id}" cx=".35" cy=".3" r=".75">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".4" stop-color="#7fd6ff"/><stop offset="1" stop-color="#1a4a7a"/>
+    </radialGradient>
+    <linearGradient id="rib${id}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff2b0"/><stop offset=".5" stop-color="#b47a22"/><stop offset="1" stop-color="#5a3a0c"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 1. tekstura w kształcie herbu -->
+  <path d="${pathOf(0)}" fill="url(#tx${id})"/>
+  <!-- 2. złota listwa zewnętrzna (dwa obrysy) -->
+  <path d="${pathOf(4)}" fill="none" stroke="url(#gold${id})" stroke-width="7"/>
+  <path d="${pathOf(1)}" fill="none" stroke="#fff2b0" stroke-width="1" opacity=".8"/>
+  <path d="${pathOf(8)}" fill="none" stroke="#2a1a05" stroke-width="1.6"/>
+  <!-- 3. ciemne wnętrze -->
+  <path d="${pathOf(12)}" fill="url(#dark${id})"/>
+  <path d="${pathOf(12)}" fill="none" stroke="url(#gold${id})" stroke-width="2"/>
+  <!-- 4. ozdobna przerywana linia (haft) -->
+  <path d="${pathOf(15)}" fill="none" stroke="#f2c14e" stroke-width="1" stroke-dasharray="2 3" opacity=".7"/>
+  <!-- 5. wewnętrzny obrys z półprzezroczystą poświatą -->
+  <path d="${pathOf(19)}" fill="none" stroke="#7fd6ff" stroke-width=".8" opacity=".35"/>
+
+  ${sparkles(k)}
+  ${edgeDecor(k)}
+  ${rivetsEdge(4.5)}
+  ${chevrons(10)}
+
+  <!-- 6. zdobienia w rogach -->
+  ${flourish(20, 20, 1, 1)}${flourish(W-20, 20, -1, 1)}
+  ${flourish(20, H-20, 1, -1)}${flourish(W-20, H-20, -1, -1)}
+
+  <!-- 7. słoneczny promień i klejnot na szczycie -->
+  <g transform="translate(${W/2} 4)">${sunburst(0, 0)}</g>
+  <circle cx="${W/2}" cy="4" r="9" fill="url(#gold${id})" stroke="#2a1a05" stroke-width="1.2"/>
+  <path d="M${W/2} -3 L${W/2+5} 4 L${W/2} 11 L${W/2-5} 4 Z" fill="url(#gem${id})" stroke="#f2c14e" stroke-width="1"/>
+
+  <!-- 8. wstęga na dole -->
+  <path d="M${W/2-62} ${H-14} L${W/2-40} ${H-24} L${W/2+40} ${H-24} L${W/2+62} ${H-14} L${W/2+44} ${H-6} L${W/2+40} ${H-14} L${W/2-40} ${H-14} L${W/2-44} ${H-6} Z"
+        fill="url(#rib${id})" stroke="#2a1a05" stroke-width="1.2"/>
+  <circle cx="${W/2}" cy="${H-19}" r="4" fill="url(#gem${id})" stroke="#2a1a05" stroke-width=".8"/>
+</svg>`;
+}
+
+const g = document.getElementById('g');
+names.forEach((n, i) => {
+  const k = i + 1;
+  g.insertAdjacentHTML('beforeend', `
+    <div class="item">
+      <div class="sc">${ramka(k)}
+        <div class="art"></div>
+        <div class="nm">Magiczny Pocisk</div>
+        <div class="tx">Zadaj 2 obrażenia.</div>
+      </div>
+      <div class="lbl">${k} – ${n}</div>
+    </div>`);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Ramki: rzadkie, zwykłe, zaklęcia</title>
+<style>
+  body { margin: 0; padding: 24px; background: #120c07; color: #f2e6c4; font-family: system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 6px; color: #f2c14e; }
+  h2 { font-size: 16px; margin: 26px 0 12px; color: #f2c14e; border-bottom: 1px solid #c8902a55; padding-bottom: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, 250px); gap: 22px; }
+  .item { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .item .lbl { font-size: 13px; font-weight: 700; color: #f2c14e; text-align: center; }
+  .sc { position: relative; width: 224px; height: 316px; filter: drop-shadow(0 12px 16px #000d); }
+  .sc svg { position: absolute; inset: 0; overflow: visible; }
+  .art { position: absolute; left: 32px; right: 32px; top: 38px; height: 118px; border-radius: 6px; background: url("/img/cards/s_f1.png") center 30% / cover; box-shadow: 0 0 0 2px #7a6a52, 0 0 0 3px #2a1a05, 0 0 12px #000; }
+  .nm { position: absolute; left: 32px; right: 32px; top: 164px; text-align: center; font-weight: 800; font-size: 13px; color: #fff3c6; text-shadow: 0 1px 2px #000; }
+  .tx { position: absolute; left: 32px; right: 32px; top: 188px; bottom: 36px; border-radius: 6px; background: #0b1218; border: 1px solid #55606b88; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #e8dcc0; text-align: center; }
+  /* owal: treść wpisana w elipsę, żeby nie wychodziła poza ramkę */
+  .owal .art { left: 50px; right: 50px; top: 58px; height: 98px; }
+  .owal .nm { left: 40px; right: 40px; top: 162px; }
+  .owal .tx { left: 44px; right: 44px; top: 184px; bottom: 56px; }
+</style>
+</head>
+<body>
+<h1>Ramki kart: rzadkie, zwykłe i zaklęcia</h1>
+<div id="root"></div>
+<script>
+const W = 224, H = 316;
+const OUT = [[0,.04],[.14,0],[.36,.03],[.5,0],[.64,.03],[.86,0],[1,.04],[1,.96],[.86,1],[.64,.97],[.5,1],[.36,.97],[.14,1],[0,.96]];
+const P = (d, fx, fy) => [d + (W - 2*d) * fx, d + (H - 2*d) * fy];
+
+// kontury: herb (rzadkie), prostokąt z zaokrągleniem (zwykłe), owal (zaklęcia)
+function shape(kind, d) {
+  if (kind === 'herb') return 'M' + OUT.map(([x,y]) => P(d,x,y).map(v=>v.toFixed(1)).join(' ')).join(' L') + ' Z';
+  if (kind === 'owal') {
+    const rx = (W-2*d)/2, ry = (H-2*d)/2, cx = W/2, cy = H/2;
+    return `M${cx-rx} ${cy} A${rx} ${ry} 0 1 0 ${cx+rx} ${cy} A${rx} ${ry} 0 1 0 ${cx-rx} ${cy} Z`;
+  }
+  const r = 14, x0 = d, y0 = d, x1 = W-d, y1 = H-d;
+  return `M${x0+r} ${y0} L${x1-r} ${y0} Q${x1} ${y0} ${x1} ${y0+r} L${x1} ${y1-r} Q${x1} ${y1} ${x1-r} ${y1} L${x0+r} ${y1} Q${x0} ${y1} ${x0} ${y1-r} L${x0} ${y0+r} Q${x0} ${y0} ${x0+r} ${y0} Z`;
+}
+
+// ozdoby: rzadka = złoty herb z nitami; zwykła = surowa rama z brązu; zaklęcie = srebrny owal z runami
+const STYLE = {
+  rzadka: { shape: 'herb', rim: ['#fff2b0','#d9a33e','#6b4310','#e8b84a'], rivets: true, corners: true, sunburst: true, runes: false, gem: '#7fd6ff' },
+  zwykla: { shape: 'prost', rim: ['#b9b2a6','#6e675e','#2a2622','#8c857a'], rivets: false, corners: false, sunburst: false, runes: false, gem: null },
+  woda: { shape: 'prost', rim: ['#e0f4ff','#3b82f6','#12305e','#9fd3ff'], rivets: false, corners: false, sunburst: false, runes: false, gem: '#3b82f6', inset: 6, rw: 2, dark: 10 },
+  ziemia: { shape: 'prost', rim: ['#eef7c8','#84cc16','#2f4a0e','#c4e35a'], rivets: false, corners: false, sunburst: false, runes: false, gem: '#84cc16', inset: 6, rw: 2, dark: 10 },
+  ogien: { shape: 'prost', rim: ['#ffe2b0','#ef4444','#5a0f0f','#ff9a3c'], rivets: false, corners: false, sunburst: false, runes: false, gem: '#ef4444', inset: 6, rw: 2, dark: 10 },
+  powietrze: { shape: 'prost', rim: ['#ffffff','#a78bfa','#3d2c6b','#e0d4ff'], rivets: false, corners: false, sunburst: false, runes: false, gem: '#a78bfa', inset: 6, rw: 2, dark: 10 },
+  zaklecie: { shape: 'prost', rim: ['#e6e0ff','#9a8fc4','#3b2f66','#cfc6f0'], rivets: false, corners: false, sunburst: false, runes: false, gem: '#b58cff', inset: 6, rw: 2, dark: 10 },
+};
+
+function ramka(tex, st, id) {
+  const S = STYLE[st];
+  const g = `g${id}`;
+  let runes = '';
+  if (S.runes) {
+    const cx = W/2, cy = H/2, rx = (W-2*19)/2, ry = (H-2*19)/2;
+    for (let i = 0; i < 24; i++) {
+      const a = i/24 * Math.PI*2;
+      const x = cx + Math.cos(a)*(rx-6), y = cy + Math.sin(a)*(ry-6);
+      runes += `<path d="M${x.toFixed(1)} ${(y-3).toFixed(1)} L${(x+2.5).toFixed(1)} ${(y+3).toFixed(1)} L${(x-2.5).toFixed(1)} ${(y+3).toFixed(1)} Z" fill="#a8dcff" opacity=".75"/>`;
+    }
+  }
+  let rivets = '';
+  if (S.rivets) {
+    [[0,.12],[0,.3],[0,.5],[0,.7],[0,.88],[1,.12],[1,.3],[1,.5],[1,.7],[1,.88],[.25,.02],[.5,.04],[.75,.02],[.25,.98],[.5,.96],[.75,.98]]
+      .forEach(([x,y]) => { const [px,py] = P(4.5,x,y); rivets += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.8" fill="url(#${g}rv)" stroke="#2a1a05"/>`; });
+  }
+  let corners = '';
+  if (S.corners) {
+    const fl = (x,y,sx,sy) => `<g transform="translate(${x} ${y}) scale(${sx} ${sy})"><path d="M0 0 C10 0 18 4 18 14 C18 22 12 26 6 22 C2 19 4 13 9 14 C12 15 12 19 9 19" fill="none" stroke="#f2c14e" stroke-width="1.6"/></g>`;
+    corners = fl(20,20,1,1)+fl(W-20,20,-1,1)+fl(20,H-20,1,-1)+fl(W-20,H-20,-1,-1);
+  }
+  let sun = '';
+  if (S.sunburst) {
+    for (let i = 0; i <= 12; i++) {
+      const a = Math.PI + (i/12)*Math.PI;
+      sun += `<line x1="${(W/2+Math.cos(a)*14).toFixed(1)}" y1="${(4+Math.sin(a)*14).toFixed(1)}" x2="${(W/2+Math.cos(a)*(i%2?22:28)).toFixed(1)}" y2="${(4+Math.sin(a)*(i%2?22:28)).toFixed(1)}" stroke="#f2c14e" stroke-width="${i%2?1:2}" stroke-linecap="round"/>`;
+    }
+  }
+  const gem = S.gem ? `<path d="M${W/2} ${4-7} L${W/2+5} 4 L${W/2} 11 L${W/2-5} 4 Z" fill="${S.gem}" stroke="#f2c14e" stroke-width="1"/>` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+  <defs>
+    <pattern id="tx${g}" patternUnits="userSpaceOnUse" width="${W}" height="${H}"><image href="/img/ramki/t${tex}.png" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/></pattern>
+    <linearGradient id="${g}rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${S.rim[0]}"/><stop offset=".35" stop-color="${S.rim[1]}"/><stop offset=".6" stop-color="${S.rim[2]}"/><stop offset="1" stop-color="${S.rim[3]}"/></linearGradient>
+    <radialGradient id="${g}dk" cx=".5" cy=".2" r=".9"><stop offset="0" stop-color="#2a4156"/><stop offset=".7" stop-color="#0a1118"/><stop offset="1" stop-color="#05080c"/></radialGradient>
+    <radialGradient id="${g}rv" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#fff6c8"/><stop offset=".45" stop-color="#d19a35"/><stop offset="1" stop-color="#5a3a0c"/></radialGradient>
+  </defs>
+  <path d="${shape(S.shape, 0)}" fill="url(#tx${g})"/>
+  <path d="${shape(S.shape, S.inset || 4)}" fill="none" stroke="url(#${g}rim)" stroke-width="${S.rw || (S.rivets||S.corners ? 7 : 4)}"/>
+  <path d="${shape(S.shape, S.dark || 12)}" fill="url(#${g}dk)" stroke="url(#${g}rim)" stroke-width="1.2"/>
+  ${runes}
+  ${sun}
+  ${rivets}
+  ${corners}
+  ${gem}
+</svg>`;
+}
+
+// sekcje: [nazwa, styl, lista tekstur]
+const SECTIONS = [
+  ['Karty rzadkie (złoty herb, nity)', 'rzadka', [3, 6, 12, 2]],
+  ['Karty zwykłe (surowa rama)', 'zwykla', [8, 10, 4, 2]],
+  ['Zaklęcia — szkoła Woda (niebieski)', 'woda', [5, 9]],
+  ['Zaklęcia — szkoła Ziemia (zielony)', 'ziemia', [2, 4]],
+  ['Zaklęcia — szkoła Ogień (czerwony)', 'ogien', [6, 3]],
+  ['Zaklęcia — szkoła Powietrze (fioletowy)', 'powietrze', [11, 7]],
+];
+const root = document.getElementById('root');
+let n = 0;
+SECTIONS.forEach(([title, st, texes]) => {
+  root.insertAdjacentHTML('beforeend', `<h2>${title}</h2><div class="grid">` +
+    texes.map(t => { n++; return `<div class="item"><div class="sc">${ramka(t, st, 'v' + n)}
+      <div class="art"></div><div class="nm">Magiczny Pocisk</div><div class="tx">Zadaj 2 obrażenia.</div></div>
+      <div class="lbl">${st} · tekstura t${t}</div></div>`; }).join('') + `</div>`);
+});
+</script>
+</body>
+</html>

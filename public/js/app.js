@@ -134,6 +134,9 @@
         : null,
     );
     node.dataset.cid = c.id;
+    // obramówka SVG (legenda, rzadka, zwykła, szkoła magii) pod treścią karty
+    if (window.Frames) node.insertAdjacentHTML('afterbegin', window.Frames.svgFor(c, frameHash(c.id)));
+    node.classList.add('fr');
     node.classList.add('tilt');
     node.style.setProperty('--fc', color || '#8e7d5b');
     if (opts.onclick) node.addEventListener('click', opts.onclick);
