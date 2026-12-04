@@ -98,6 +98,7 @@
       case 'discardOwn': return [{ type: 'hand', optional: true }];
       case 'raise2': return [{ type: 'gy', max: 1, cost: 2 }];
       case 'raise6': return isUnit ? [{ type: 'gy', max: 1, cost: 6 }] : [{ type: 'row', own: true }, { type: 'gy', max: 1, cost: 6 }];
+      case 'archaniol': return isUnit ? [{ type: 'gy', max: 1, cost: 5, optional: true }] : [];
       case 'raiseMany': return [{ type: 'row', own: true }, { type: 'gy', max: 5, multi: 5, cost: 1 }];
       case 'summonRandom4': case 'summonDeck3': return [{ type: 'row', own: true }];
       case 'waterRow': case 'fireRow': case 'sztorm': return [{ type: 'row', min: 1, max: 4 }];
@@ -109,7 +110,6 @@
     switch (fx) {
       case 'pullEnemy': return [{ type: 'unit', side: 'enemy' }];
       case 'plus4atk': case 'hpEot4Friend': case 'chimera': return [{ type: 'unit', side: 'friend' }];
-      case 'archaniol': return [{ type: 'gy', max: 1, cost: 5 }, { type: 'row', own: true }];
       case 'wskres': return [{ type: 'gy', max: 2, multi: 2, cost: 1 }, { type: 'row', own: true }];
       default: return [];
     }
@@ -506,6 +506,7 @@
     renderBoard();
     renderBottom();
     renderMull();
+    renderOrderModal();
   }
   function timeLeft() {
     return Math.max(0, Math.ceil((turnStartedAt + TURN_MS - Date.now()) / 1000));
@@ -647,12 +648,15 @@
       ? E('div', { class: 'fx-fire' }, ...Array.from({ length: 9 }, (_, i) => E('i', { style: 'left:' + (6 + i * 11) + '%;animation-delay:' + ((i * 0.13) % 0.9) + 's;animation-duration:' + (0.7 + (i % 4) * 0.18) + 's' })))
       : (wet ? E('div', { class: 'fx-water' }, ...Array.from({ length: 6 }, (_, i) => E('i', { style: 'left:' + (8 + i * 16) + '%;animation-delay:' + (i * 0.5) + 's' }))) : null);
     const slots = E('div', { class: 'row-slots' });
-    for (const u of row.units) {
+    // mur bez punktów (zniszczony) znika z planszy
+    const wallLeft = (u) => (u.owner === seat ? V.me.wall : V.opp.wall) > 0;
+    const shown = row.units.filter(u => !u.tower || wallLeft(u));
+    for (const u of shown) {
       const node = u.tower ? towerEl(u) : unitEl(u);
       if (!u.tower) { lastNodes.set(u.uid, node); lastRows.set(u.uid, r); }
       slots.append(node);
     }
-    if (!row.units.length) slots.append(E('span', { class: 'empty', text: wallOfOpp ? 'Wejdź tu, by wygrać' : 'pusto' }));
+    if (!shown.length) slots.append(E('span', { class: 'empty', text: wallOfOpp ? 'Wejdź tu, by wygrać' : 'pusto' }));
     return E('div', { class: cls, 'data-row': r, onclick: () => handleRowClick(r) }, fxLayer, head, slots);
   }
   // Mur = karta na rzędzie brzegowym (jak zwykła jednostka); jego HP to punkty muru właściciela.

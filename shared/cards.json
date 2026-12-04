@@ -618,9 +618,8 @@
     ],
     "moveAny": true,
     "fx": "archaniol",
-    "trig": "active",
-    "act": true,
-    "text": "Nieograniczony ruch. Moc specjalna: wskrześ jednostkę o koszcie 5 lub mniejszym."
+    "trig": "play",
+    "text": "Nieograniczony ruch. Przy wystawieniu możesz wskrzesić jednostkę o koszcie 5 lub mniejszym."
   },
   {
     "id": "c_szczur",

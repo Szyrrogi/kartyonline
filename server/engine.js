@@ -773,9 +773,11 @@ function runFx(st, seat, fx, ctx, ev) {
       break;
     }
     case 'monetaZiom': p.mana += 1; break;
-    case 'archaniol': {
+    case 'archaniol': { // skrzeszenie przy wystawieniu (opcjonalne); rząd = rząd Archanioła
+      if (t.gy == null) break;
+      const row = t.row != null ? t.row : st.units[ctx.uid].row;
       const [inst] = takeFromGy(st, seat, [t.gy], c => c.cost <= 5, 1);
-      summonAt(st, seat, inst, t.row, ev, true);
+      summonAt(st, seat, inst, row, ev, true);
       break;
     }
     case 'wskres': {
