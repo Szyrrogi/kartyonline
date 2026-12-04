@@ -734,6 +734,9 @@
       bar.append(E('span', { class: 'status', text: V.pending.mine ? `Weteran: wybierz jednostkę, która dostaje ${V.pending.dmg} obrażenia` : 'Przeciwnik wybiera cel Weterana…' }));
     } else if (V.pending && V.pending.kind === 'elem') {
       bar.append(E('span', { class: 'status', text: V.pending.mine ? (V.pending.el === 'ogien' ? `Żywiołak ognia: wybierz wrogą jednostkę, która dostaje ${V.pending.x} obrażeń` : 'Żywiołak powietrza: wybierz wrogą jednostkę, która wraca do ręki') : 'Przeciwnik wybiera cel żywiołaka…' }));
+    } else if (V.pending && V.pending.kind === 'order' && V.pending.mine) {
+      bar.append(E('span', { class: 'status', text: 'Wybierz kolejność kontrataku' }));
+      bar.append(E('button', { class: 'primary', text: 'Pokaż wybór', onclick: () => { orderOpen = true; orderPick = orderPick || []; showOrder(); } }));
     } else if (V.pending && !V.pending.mine) bar.append(E('span', { class: 'status', text: 'Przeciwnik wybiera kolejność obrażeń…' }));
     else if (!myTurn()) bar.append(E('span', { class: 'muted', text: 'Czekasz na ruch przeciwnika.' }));
     if (build && step) {
@@ -888,7 +891,9 @@
   function renderOrderModal() {
     const p = V.pending;
     if (p && p.kind === 'order' && p.mine) {
-      if (!orderOpen) { orderOpen = true; orderPick = []; showOrder(); }
+      // okno otwiera się ponownie, jeśli gracz je zamknął kliknięciem w tło
+      const hidden = document.getElementById('modal').classList.contains('hidden');
+      if (!orderOpen || hidden) { orderOpen = true; orderPick = orderPick || []; showOrder(); }
     } else if (orderOpen) {
       orderOpen = false;
       orderPick = null;

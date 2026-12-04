@@ -673,3 +673,34 @@ test('Kameleon zmienia inne jednostki w rzędzie, ale nie siebie', () => {
   const kam = st.rows[2].units.map(uid => st.units[uid]).find(u => u.owner === 0 && u.cid === 'k_kameleon');
   assert.ok(kam, 'Kameleon stoi w rzędzie i nie zmienił się');
 });
+
+test('Archanioł: resurrects a unit when placed, optional, and has no power', () => {
+  let st = started();
+  const p = st.active;
+  const row = st.rows.findIndex(r => r.owner === p);
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'h_archaniol' });
+  st.players[p].gy.push({ iid: st.nextIid++, cid: 'n_imp' });
+  giveMana(st, p, 10);
+  const gyIdx = st.players[p].gy.length - 1;
+  st = act(st, p, { type: 'play', h: 0, row, t: { gy: gyIdx } }).state;
+  const onRow = st.rows[row].units.map(id => st.units[id]);
+  const arch = onRow.find(u => u.cid === 'h_archaniol');
+  assert.ok(arch, 'Archanioł stoi na rzędzie');
+  assert.ok(onRow.some(u => u.cid === 'n_imp' && u.owner === p), 'skrzeszony n_imp stoi obok');
+  assert.ok(!st.players[p].gy.some(i => i.cid === 'n_imp'), 'n_imp zszedł z cmentarza');
+  // brak mocy specjalnej: zdolność Archanioła jest odrzucana
+  const r = applyAction(st, st.active, { type: 'ability', uid: arch.uid, t: {} });
+  assert.equal(r.ok, false);
+});
+
+test('Archanioł: can be placed without a graveyard target', () => {
+  let st = started();
+  const p = st.active;
+  const row = st.rows.findIndex(r => r.owner === p);
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'h_archaniol' });
+  giveMana(st, p, 10);
+  const gyBefore = st.players[p].gy.length;
+  st = act(st, p, { type: 'play', h: 0, row, t: {} }).state;
+  assert.ok(st.rows[row].units.some(id => st.units[id].cid === 'h_archaniol'));
+  assert.equal(st.players[p].gy.length, gyBefore);
+});
