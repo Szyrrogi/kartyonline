@@ -158,7 +158,7 @@
     const base = newStore();
     for (const k of Object.keys(base)) if (s[k] === undefined) s[k] = base[k];
     // nowe karty w aktualizacji dostają pełną liczbę kopii
-    for (const c of CARDS) if (!c.hidden && s.collection[c.id] === undefined) s.collection[c.id] = R.RARITY_LIMIT[R.rarityOf(c)];
+    for (const c of CARDS) if (!c.hidden && s.collection[c.id] === undefined) s.collection[c.id] = R.limitOf(c);
     store = s;
   }
   function saveStore() { localStorage.setItem(KEY, JSON.stringify(store)); }
@@ -728,7 +728,7 @@
     for (const c of list) {
       const have = store.collection[c.id] || 0;
       const used = counts[c.id] || 0;
-      const lim = R.RARITY_LIMIT[R.rarityOf(c)];
+      const lim = R.limitOf(c);
       const avail = Math.min(have, lim) - used;
       const node = cardEl(c.id, {
         count: have, dim: avail <= 0 || bd.cards.length >= 20,
@@ -743,7 +743,7 @@
   function addCard(id) {
     const counts = deckCounts();
     const c = DB[id];
-    const lim = R.RARITY_LIMIT[R.rarityOf(c)];
+    const lim = R.limitOf(c);
     if (bd.cards.length >= 20) return toast('Talia ma już 20 kart');
     if ((counts[id] || 0) >= lim) return toast(`Max ${lim} kopii tej karty (${R.RARITY_NAMES[R.rarityOf(c)]})`);
     if ((store.collection[id] || 0) <= (counts[id] || 0)) return toast('Nie masz więcej kopii tej karty');
@@ -956,7 +956,7 @@
       if (c.hidden) continue;
       const have = store.collection[c.id] || 0;
       const rar = R.rarityOf(c);
-      const extra = Math.max(0, have - R.RARITY_LIMIT[rar]);
+      const extra = Math.max(0, have - R.limitOf(c));
       copies += extra;
       dust += extra * R.DUST_DISENCHANT[rar];
     }
@@ -969,7 +969,7 @@
     for (const c of CARDS) {
       if (c.hidden) continue;
       const have = store.collection[c.id] || 0;
-      const lim = R.RARITY_LIMIT[R.rarityOf(c)];
+      const lim = R.limitOf(c);
       if (have > lim) store.collection[c.id] = lim;
     }
     store.dust += info.dust;

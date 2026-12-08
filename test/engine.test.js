@@ -5,9 +5,9 @@ const { newMatch, applyAction, view, stats, DB } = require('../server/engine');
 const RULES = require('../shared/rules');
 
 const DECK_A = ['n_imp', 'n_imp', 'n_imp', 'n_gargoyl', 'n_gargoyl', 'n_gargoyl', 'h_chlop', 'h_chlop', 'h_chlop',
-  'n_kamikaze', 'n_kamikaze', 'h_lucznik', 'h_lucznik', 'h_lucznik', 's_f1', 's_f1', 's_a3', 's_a3', 's_w7', 's_w7'];
+  'n_kamikaze', 'n_kamikaze', 'h_lucznik', 'h_lucznik', 'h_lucznik', 's_f1', 's_f1', 's_a3', 's_a3', 's_w5', 's_w5'];
 const DECK_B = ['n_szlam', 'n_szlam', 'n_szlam', 'c_trup', 'c_trup', 'c_trup', 'c_duch', 'c_duch', 'c_duch',
-  'n_furiat', 'n_furiat', 'n_furiat', 'h_chlop', 'h_chlop', 'h_chlop', 's_f1', 's_f1', 's_a3', 's_a3', 's_w7'];
+  'n_furiat', 'n_furiat', 'n_furiat', 'h_chlop', 'h_chlop', 'h_chlop', 's_f1', 's_f1', 's_a3', 's_a3', 's_w5'];
 
 function newGame(seed = 42) {
   return newMatch({
@@ -58,7 +58,7 @@ test('deck validation: size, limits, faction and school', () => {
   assert.match(RULES.validateDeck(db, { ...base, cards: twenty(['d_bokser']) }), /frakcji/);
   // poprawna talia: neutralne + frakcja + szkoła
   const ok = ['n_imp', 'n_imp', 'n_imp', 'h_chlop', 'h_chlop', 'h_chlop', 'h_giermek', 'h_giermek', 'h_giermek',
-    'n_gargoyl', 'n_gargoyl', 'n_gargoyl', 's_w1', 's_w1', 's_w2', 's_w2', 'h_kusznik', 'h_kusznik', 'h_kusznik', 'n_pirat'];
+    'n_gargoyl', 'n_gargoyl', 'n_gargoyl', 's_w6', 's_w6', 's_w2', 's_w2', 'h_kusznik', 'h_kusznik', 'h_kusznik', 'n_pirat'];
   assert.equal(RULES.validateDeck(db, { ...base, cards: ok }), null);
 });
 
@@ -313,14 +313,13 @@ test('Kopista: placed copy takes attack and health of the chosen friendly unit',
   assert.equal(stats(st, copy).hp, stats(st, friend).hp);
 });
 
-test('Mim cannot attack', () => {
+test('Mim cannot move', () => {
   const st = started();
   const p = st.active;
   const mim = put(st, 'n_mim', p, 2);
-  const enemy = put(st, 'h_chlop', 1 - p, 3);
-  const r = applyAction(st, p, { type: 'attack', uid: mim.uid, target: enemy.uid });
+  const r = applyAction(st, p, { type: 'move', uid: mim.uid, row: 1 });
   assert.equal(r.ok, false);
-  assert.match(r.error, /Tchórz/);
+  assert.match(r.error, /nie może się ruszać/);
 });
 
 test('summoning sick unit: placed unit has sick flag until next own turn', () => {
@@ -377,18 +376,6 @@ test('surrender ends the game', () => {
   assert.equal(st.winner, 1);
 });
 
-test('water weather: -1/-1 for units in the flooded row, Wodnik gets +1/+1', () => {
-  const st = started();
-  const u = put(st, 'n_gargoyl', 0, 2); // 2/3
-  assert.equal(stats(st, u).atk, 2);
-  st.weather[2].push('water');
-  assert.equal(stats(st, u).atk, 1);
-  assert.equal(stats(st, u).hp, 2);
-  const w = put(st, 'n_pirat', 0, 2); // 1/2, Wodnik
-  assert.equal(stats(st, w).atk, 2);
-  assert.equal(stats(st, w).hp, 3);
-});
-
 test('each side starts with a 0/10 tower in its defensive row, which cannot be attacked or moved', () => {
   let st = started();
   assert.equal(st.rows[0].units.length, 1);
@@ -411,19 +398,6 @@ test('damage is removed at the end of every turn (regeneration like MtG)', () =>
   st = act(st, 0, { type: 'end' }).state;
   assert.equal(st.units[a.uid].dmg, 0);
   assert.equal(st.units[b.uid].dmg, 0);
-});
-
-test('fire weather: 2 damage to units in the row at the start of each turn, spell does not hit at once', () => {
-  let st = started();
-  st.players[0].hand.push({ iid: 9990, cid: 's_f3' });
-  giveMana(st, 0, 5);
-  const idx = st.players[0].hand.findIndex(c => c.cid === 's_f3');
-  const victim = put(st, 'n_gargoyl', 1, 3); // 2/3
-  st = act(st, 0, { type: 'play', h: idx, t: { row: 3 } }).state;
-  assert.equal(st.units[victim.uid].dmg, 0, 'zaklęcie nie zadaje obrażeń od razu');
-  assert.ok(st.weather[3].includes('fire'));
-  st = act(st, 0, { type: 'end' }).state;
-  assert.equal(st.units[victim.uid].dmg, 2, 'na początku tury przeciwnika: 2 obrażenia');
 });
 
 test('wall power: 4 mana for +10 wall, then 7 mana for another +10, then none', () => {
@@ -676,15 +650,6 @@ test('Żmij many gets +1 attack for each spell its owner plays', () => {
   assert.equal(st.units[zmij.uid].permA, 1);
 });
 
-test('Statek Piracki: Sztorm puts the water effect on the chosen row', () => {
-  let st = started();
-  st.players[0].hand.push({ iid: 8802, cid: 'n_statek' });
-  giveMana(st, 0, 5);
-  const idx = st.players[0].hand.findIndex(c => c.cid === 'n_statek');
-  st = act(st, 0, { type: 'play', h: idx, row: 2, t: { row: 3 } }).state;
-  assert.ok(st.weather[3].includes('water'), 'woda na rzędzie 4 (indeks 3)');
-});
-
 test('Moneta Ziom ability gives 1 mana, not coins', () => {
   let st = started();
   const mz = put(st, 'd_moneta_ziom', 0, 2);
@@ -821,7 +786,7 @@ test('Tchórz: retreats backward at end of turn when alone in its row', () => {
   const st = started();
   const p = st.active;
   const row = p === 0 ? 2 : 3;
-  const m = put(st, 'n_mim', p, row);
+  const m = put(st, 'b_drzewo_ognia', p, row);
   const back = p === 0 ? row - 1 : row + 1;
   const st2 = act(st, p, { type: 'end' }).state;
   assert.equal(st2.units[m.uid].row, back);
@@ -834,5 +799,31 @@ test('Jednostka z 0 atakiem nie może atakować', () => {
   const a = put(st, 'n_mim', p, row, { permA: -4 });
   const e = put(st, 'n_mim', 1 - p, row, { permH: 50 });
   const r = applyAction(st, p, { type: 'attack', uid: a.uid, target: e.uid });
+  assert.equal(r.ok, false);
+});
+
+test('Czarodziej Zagłady: deals damage equal to the number of different spell costs played', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3;
+  st.players[p].spellCosts = [1, 1, 2, 4];   // trzy różne koszty
+  const e = put(st, 'n_mim', 1 - p, row, { permH: 20 });
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'k_czarodziej' });
+  giveMana(st, p, 8);
+  st = act(st, p, { type: 'play', h: 0, row }).state;
+  assert.equal(st.units[e.uid].dmg, 3);
+});
+
+test('Zablokuj: the chosen enemy loses its ability', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3;
+  const d = put(st, 'b_druid_pioruna', 1 - p, row);
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_a8' });
+  giveMana(st, p, 3);
+  st = act(st, p, { type: 'play', h: 0, t: { uid: d.uid } }).state;
+  assert.equal(st.units[d.uid].silenced, true);
+  const me = put(st, 'n_mim', p, row);
+  const r = applyAction(st, p, { type: 'ability', uid: d.uid, t: { uid: me.uid } });
   assert.equal(r.ok, false);
 });

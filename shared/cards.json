@@ -14,8 +14,7 @@
     "fx": "pirat",
     "trig": "play",
     "todo": false,
-    "text": "Wodnik 1. Położenie: Dodaj 2 monety.",
-    "wodnik": true
+    "text": "Położenie: Dodaj 2 monety."
   },
   {
     "id": "n_statek",
@@ -27,10 +26,7 @@
     "hp": 4,
     "rarity": 1,
     "tags": [],
-    "text": "Wodnik 2. Zagraj Sztorm: połóż efekt wody na wybrany rząd.",
-    "wodnik": true,
-    "fx": "sztorm",
-    "trig": "play"
+    "text": ""
   },
   {
     "id": "n_armata",
@@ -1030,17 +1026,6 @@
     "text": "Otrzymuje +2 ataku w turze przeciwnika."
   },
   {
-    "id": "s_w1",
-    "name": "Uderzenie Przypływu",
-    "type": "spell",
-    "school": "water",
-    "cost": 1,
-    "rarity": 2,
-    "fx": "waterRow",
-    "trig": "spell",
-    "text": "Połóż efekt wody na wybrane pole ofensywy lub wsparcia. Jednostki w rzędzie dostają -1/-1 (Wodnik: +1/+1)."
-  },
-  {
     "id": "s_w2",
     "name": "Lazurowa Tarcza",
     "type": "spell",
@@ -1094,17 +1079,6 @@
     "fx": "summonRandom4",
     "trig": "spell",
     "text": "Przyzwij losową jednostkę o koszcie 4."
-  },
-  {
-    "id": "s_w7",
-    "name": "Potop Pradawnych Mórz",
-    "type": "spell",
-    "school": "water",
-    "cost": 4,
-    "rarity": 2,
-    "fx": "floodAll",
-    "trig": "spell",
-    "text": "Zalej wszystkie rzędy wodą. Jednostki dostają -1/-1 (Wodnik: +1/+1)."
   },
   {
     "id": "s_e1",
@@ -1195,17 +1169,6 @@
     "text": "Poświęć jednostkę i dobierz 2 karty."
   },
   {
-    "id": "s_f3",
-    "name": "Pożoga Frontu",
-    "type": "spell",
-    "school": "fire",
-    "cost": 3,
-    "rarity": 2,
-    "fx": "fireRow",
-    "trig": "spell",
-    "text": "Podpal dowolny rząd wsparcia lub ofensywy. Na początku każdej tury (po regeneracji) jednostki w tym rzędzie biorą 2 obrażenia."
-  },
-  {
     "id": "s_f4",
     "name": "Ognisty Szkwał",
     "type": "spell",
@@ -1258,18 +1221,7 @@
     "rarity": 2,
     "fx": "extraMove",
     "trig": "spell",
-    "text": "Daj jeszcze jeden ruch."
-  },
-  {
-    "id": "s_a2",
-    "name": "Rozpędzenie Burzy",
-    "type": "spell",
-    "school": "air",
-    "cost": 1,
-    "rarity": 2,
-    "fx": "clearWeather",
-    "trig": "spell",
-    "text": "Zniszcz efekty pogodowe."
+    "text": "Rusz przyjazną jednostkę."
   },
   {
     "id": "s_a3",
@@ -1325,6 +1277,17 @@
     "fx": "summonDeck3",
     "trig": "spell",
     "text": "Przyzwij 3 jednostki z talii o koszcie 2."
+  },
+  {
+    "id": "s_a8",
+    "name": "Zablokuj Jednostkę",
+    "type": "spell",
+    "school": "air",
+    "cost": 1,
+    "rarity": 1,
+    "fx": "zablokuj",
+    "trig": "spell",
+    "text": "Wybrana wroga jednostka traci wszystkie swoje efekty."
   },
   {
     "id": "coin",
@@ -1994,7 +1957,7 @@
     "name": "Anioł Mocy",
     "type": "unit",
     "faction": "neutral",
-    "cost": 6,
+    "cost": 8,
     "atk": 4,
     "hp": 6,
     "rarity": 3,
@@ -2017,8 +1980,8 @@
     "tags": [],
     "fx": "mim",
     "trig": "passive",
-    "text": "Tchórz: nie może atakować.",
-    "tchorz": true
+    "text": "Nie może się ruszać.",
+    "nieRusza": true
   },
   {
     "type": "unit",
@@ -2187,7 +2150,7 @@
   },
   {
     "type": "unit",
-    "rarity": 2,
+    "rarity": 3,
     "tags": [
       "Ptak"
     ],
@@ -2426,7 +2389,7 @@
   },
   {
     "type": "unit",
-    "rarity": 1,
+    "rarity": 3,
     "tags": [],
     "trig": "play",
     "id": "h_ludz",
@@ -2436,7 +2399,7 @@
     "atk": 1,
     "hp": 4,
     "fx": "ludzWskrz",
-    "text": "Położenie: wskrześ jednostkę za 4 lub mniej (jej efekt położenia się nie aktywuje)."
+    "text": "Położenie: wskrześ jednostkę za 4 lub mniej i aktywuj jej efekt położenia."
   },
   {
     "type": "unit",
@@ -2453,5 +2416,21 @@
     "hp": 2,
     "fx": "nekroSzkielet",
     "text": "Gdy zagrywasz Szkieleta, dodaj do ręki kolejnego Szkieleta."
+  },
+  {
+    "id": "k_czarodziej",
+    "name": "Czarodziej Zagłady",
+    "type": "unit",
+    "faction": "nomad",
+    "cost": 8,
+    "atk": 3,
+    "hp": 5,
+    "rarity": 3,
+    "tags": [
+      "Czarodziej"
+    ],
+    "fx": "zaglada",
+    "trig": "play",
+    "text": "Położenie: zadaj każdej wrogiej jednostce tyle obrażeń, ile różnych kosztów mają zaklęcia, które zagrałeś w tej grze."
   }
 ]

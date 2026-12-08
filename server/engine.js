@@ -53,7 +53,6 @@ function checkAct(u) {
   if (DB[u.cid].tchorz) fail('Tchórz nie może atakować');
 }
 function log(st, text) { st.log.push(text); if (st.log.length > 300) st.log.shift(); }
-function addWeather(st, r, kind) { if (!st.weather[r].includes(kind)) st.weather[r].push(kind); }
 function payCoins(p, x) {
   if (x > 0) { if (p.coins < x) fail('Za mało monet'); p.coins -= x; }
 }
@@ -179,8 +178,11 @@ function discardInst(st, seat, inst, ev) {
 }
 
 // ---------- statystyki (z bonusami) ----------
+// Definicja karty; wyciszona jednostka (zaklęcie Zablokuj) nie ma efektów ani zdolności.
+function eff(u) { return u.silenced ? { ...DB[u.cid], fx: null, act: false, trig: null } : DB[u.cid]; }
+
 function stats(st, u) {
-  const c = DB[u.cid];
+  const c = eff(u);
   if (c.tower) { const w = st.players[u.owner].wall; return { atk: 0, hp: Math.max(10, w), cur: w,  ranged: false, range: 1, moveAny: false, multi: 1, immuneRanged: true, rycerz: false, kontratak: false, skoczek: false }; }
   const seat = u.owner, row = u.row;
   const all = allUnits(st);
@@ -225,14 +227,13 @@ function stats(st, u) {
   // Aury innych jednostek
   for (const x of all) {
     if (x.uid === u.uid || x.owner !== seat) continue;
-    const cx = DB[x.cid];
+    const cx = eff(x);
     if (cx.fx === 'buff' && c.cost <= 1) { bonA += 1; bonH += 1; }
     if (cx.fx === 'suport' && x.row === row) bonH += 1;
   }
 
   let hpMax = baseHp + u.permH + u.eotH + bonH;
   let atk = c.atk + u.permA + u.eotA + bonA;
-  if (st.weather[row] && st.weather[row].includes('water')) { const d = c.wodnik ? 1 : -1; atk += d; hpMax += d; } // woda: -1/-1 (Wodnik: +1/+1)
   if (c.fx === 'dzin') atk = (hpMax - u.dmg) + u.permA + u.eotA;
   res.range = (res.ranged ? 2 : 1) + (c.fx === 'zasieg' ? 1 : 0);
   res.atk = Math.max(0, atk);
@@ -286,7 +287,7 @@ function removeDead(st, ev) {
 function removeDeadOnce(st, ev, dead) {
   for (const u of dead) {
     const row = u.row;
-    const def = DB[u.cid];
+    const def = eff(u);
     const owner = st.players[u.owner];
     deleteUnit(st, u);
     const inst = { iid: u.iid, cid: u.cid };
@@ -362,11 +363,10 @@ function newMatch({ decks, names, seed = Date.now() }) {
   const st = {
     seed: (seed >>> 0) || 1, nextIid: 1, nextUid: 1,
     active: 0, turnNo: 0, phase: 'mulligan', winner: null, pending: null,
-    rows: [], units: {}, weather: [], players: [], log: [],
+    rows: [], units: {}, players: [], log: [],
   };
   for (let r = 0; r < ROWS; r++) {
     st.rows.push({ owner: r < 3 ? 0 : 1, units: [] });
-    st.weather.push([]);
   }
   for (let s = 0; s < 2; s++) {
     const d = decks[s];
@@ -416,11 +416,6 @@ function beginTurn(st, ev) {
   }
   if (st.turnNo > 1) drawCards(st, s, 1, ev);
   if (allUnits(st).some(u => u.owner === s && DB[u.cid].fx === 'adept')) refillTower(st, s);
-  for (let r = 0; r < ROWS; r++) {
-    if (st.weather[r].includes('fire')) {
-      for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2, {}, ev);
-    }
-  }
   // Kamikaze (arkusz): na początku tury swojego właściciela zadaje 3 obrażenia w swoim rzędzie i w rzędzie przed sobą.
   for (const u of [...unitsOf(st, s)]) {
     if (DB[u.cid].fx !== 'kamikaze') continue;
@@ -528,6 +523,7 @@ function play(st, seat, a, ev) {
     if (ev) ev.push({ k: 'spell', cid: inst.cid, seat });
     runFx(st, seat, def.fx, { t }, ev);
     if (!def.hidden) p.gy.push(inst);
+    p.spellCosts = (p.spellCosts || []).concat([def.cost]); // Czarodziej Zagłady liczy różne koszty
     for (const x of allUnits(st)) if (x.owner === seat && DB[x.cid].fx === 'zmij') x.permA += 1;
   }
 }
@@ -715,12 +711,6 @@ function runFx(st, seat, fx, ctx, ev) {
       u.dmg = 99999;
       break;
     }
-    case 'waterRow': case 'sztorm': {
-      const r = t.row;
-      if (!Number.isInteger(r) || !(r >= 1 && r <= 4)) fail('Efekt wody kładziemy na rzędzie wsparcia lub ataku');
-      addWeather(st, r, 'water');
-      break;
-    }
     case 'shield': friendUnit(st, seat, t.uid).shield = true; break;
     case 'evolve': { // Ewoluuj: jednostka zamienia się w losową o koszcie o 1 większym
       const u = friendUnit(st, seat, t.uid);
@@ -783,7 +773,6 @@ function runFx(st, seat, fx, ctx, ev) {
       summonAt(st, seat, { iid: st.nextIid++, cid: c.id }, t.row, ev, true);
       break;
     }
-    case 'floodAll': for (let r = 0; r < ROWS; r++) addWeather(st, r, 'water'); break;
     case 'wallHeal5': p.wall += 5 + spellPower(st, seat); break;
     case 'doubleDmg': anyUnit(st, t.uid).doubleDmg = true; break;
     case 'forceAttack': {
@@ -800,12 +789,6 @@ function runFx(st, seat, fx, ctx, ev) {
       for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2, {}, ev);
       break;
     }
-    case 'fireRow': {
-      const r = t.row;
-      if (!Number.isInteger(r) || !(r >= 1 && r <= 4)) fail('Ogień kładziemy na rzędzie wsparcia lub ataku');
-      addWeather(st, r, 'fire');
-      break;
-    }
     case 'sacrifice': {
       const u = friendUnit(st, seat, t.uid);
       u.dmg = 99999;
@@ -815,7 +798,12 @@ function runFx(st, seat, fx, ctx, ev) {
     case 'atk4': anyUnit(st, t.uid).permA += 4; break;
     case 'dmgAll7': for (const u of allUnits(st)) dealDamage(st, u.uid, 7 + spellPower(st, seat), {}, ev); break;
     case 'extraMove': friendUnit(st, seat, t.uid).moveAllow += 1; break;
-    case 'clearWeather': st.weather = st.weather.map(() => []); break;
+    case 'zablokuj': enemyUnit(st, seat, t.uid).silenced = true; break;
+    case 'zaglada': { // zagłada: tyle obrażeń, ile różnych kosztów zaklęć zagrał właściciel
+      const n = new Set(p.spellCosts || []).size;
+      for (const u of allUnits(st)) if (u.owner !== seat && !isTower(u)) dealDamage(st, u.uid, n, {}, ev);
+      break;
+    }
     case 'retreatRow': shiftRow(st, seat, t.row, seat === 0 ? -1 : 1); break;
     case 'advanceRow': shiftRow(st, seat, t.row, seat === 0 ? 1 : -1); break;
     case 'summonDeck3': {
@@ -870,7 +858,14 @@ function runFx(st, seat, fx, ctx, ev) {
       if (t.gy == null) break;
       const row = st.units[ctx.uid].row;
       const [inst] = takeFromGy(st, seat, [t.gy], c => c.cost <= 4, 1);
+      const before = new Set(st.rows[row].units);
       summonAt(st, seat, inst, row, ev, true);
+      const nu = st.rows[row].units.map(id => st.units[id]).find(x => x && !before.has(x.uid));
+      const def2 = DB[inst.cid];
+      if (nu && def2.trig === 'play' && def2.fx) {
+        try { runFx(st, seat, def2.fx, { t: {}, uid: nu.uid }, ev); }
+        catch (e) { if (!(e instanceof GameError)) throw e; log(st, `Efekt położenia ${def2.name} nie został aktywowany (wymaga celu)`); }
+      }
       break;
     }
     case 'archaniol': { // skrzeszenie przy wystawieniu (opcjonalne); rząd = rząd Archanioła
@@ -903,6 +898,7 @@ function move(st, seat, uid, to, ev) {
   if (st.phase !== 'play' || st.active !== seat) fail('Teraz nie jest Twoja tura');
   if (st.pending) fail('Czekamy na decyzję przeciwnika');
   const u = ownUnit(st, seat, uid);
+  if (DB[u.cid].nieRusza) fail('Ta jednostka nie może się ruszać');
   if (u.sick) fail('Jednostka zagrana w tej turze może się ruszyć dopiero w następnej');
   const s = stats(st, u);
   if (!Number.isInteger(to) || to < 0 || to >= ROWS || to === u.row) fail('Zły rząd');
@@ -1066,7 +1062,7 @@ function ability(st, seat, uid, t, ev) {
   if (st.pending) fail('Czekamy na decyzję przeciwnika');
   const u = ownUnit(st, seat, uid);
   checkAct(u);
-  const c = DB[u.cid];
+  const c = eff(u);
   if (!c.act) fail('Ta jednostka nie ma aktywnej zdolności');
   const p = st.players[seat];
   switch (c.fx) {
@@ -1200,7 +1196,6 @@ function view(st, seat) {
       cands: st.pending.cands || [], el: st.pending.el || null,
     } : null,
     rows: st.rows.map(r => ({ owner: r.owner, units: r.units.map(unitView) })),
-    weather: st.weather.map(w => w.slice()),
     me: {
       name: me.name,
       hand: me.hand.map(i => ({ iid: i.iid, cid: i.cid, orb: !!i.orb, cost: costOf(st, seat, i.cid) })),

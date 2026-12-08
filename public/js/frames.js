@@ -11,6 +11,10 @@
   // Kontury: herb (legendarne, rzadkie), zaokrąglony prostokąt (zwykłe i zaklęcia)
   function shape(kind, d) {
     if (kind === 'herb') return 'M' + OUT.map(([x, y]) => P(d, x, y).map(r1).join(' ')).join(' L') + ' Z';
+    if (kind === 'kant') { // rzadkie: prostokąt ze ściętymi rogami
+      const c = 30, x0 = d, y0 = d, x1 = W - d, y1 = H - d;
+      return `M${x0 + c} ${y0} L${x1 - c} ${y0} L${x1} ${y0 + c} L${x1} ${y1 - c} L${x1 - c} ${y1} L${x0 + c} ${y1} L${x0} ${y1 - c} L${x0} ${y0 + c} Z`;
+    }
     const rad = 14, x0 = d, y0 = d, x1 = W - d, y1 = H - d;
     return `M${x0 + rad} ${y0} L${x1 - rad} ${y0} Q${x1} ${y0} ${x1} ${y0 + rad} L${x1} ${y1 - rad} Q${x1} ${y1} ${x1 - rad} ${y1} L${x0 + rad} ${y1} Q${x0} ${y1} ${x0} ${y1 - rad} L${x0} ${y0 + rad} Q${x0} ${y0} ${x0 + rad} ${y0} Z`;
   }
@@ -34,6 +38,20 @@
     return out;
   }
 
+  // Punkty równomiernie rozłożone po obwodzie prostokąta w odsunięciu d (dla rzadkich)
+  function ring(d, n) {
+    const a = W - 2 * d, b = H - 2 * d, per = 2 * (a + b), out = [];
+    for (let i = 0; i < n; i++) {
+      let s = (per * i) / n, x, y;
+      if (s < a) { x = d + s; y = d; }
+      else if ((s -= a) < b) { x = W - d; y = d + s; }
+      else if ((s -= b) < a) { x = W - d - s; y = H - d; }
+      else { s -= a; x = d; y = H - d - s; }
+      out.push({ x, y });
+    }
+    return out;
+  }
+
   // Schematy kolorów: rim = gradient obrzeża, gem = klejnot, dark = wnętrze
   const SCHOOL = {
     woda:      { rim: ['#e0f4ff', '#3b82f6', '#12305e', '#9fd3ff'], gem: '#3b82f6', tex: [5, 9] },
@@ -46,11 +64,11 @@
   const RARE_TEX = [3, 6, 12, 2];
   // Paleta rzadkich (fiolet i srebro) i legendarnych (złoto)
   const RARE_PAL = { grad: ['#f5f3ff', '#a78bfa', '#4c1d95', '#ddd6fe'], hi: '#ede9fe', acc: '#c4b5fd' };
-  const LEG_PAL = { grad: GOLD, hi: '#fff2b0', acc: '#f2c14e' };
+  // Legendy: czerwona obramówka
+  const LEG_PAL = { grad: ['#fff1f1', '#f87171', '#7f1d1d', '#fecaca'], hi: '#fecaca', acc: '#fca5a5' };
 
-  // Opis sposobu rysowania obramówki dla danej karty
+  // Opis sposobu rysowania obramówki dla danej karty (zaklęcia – jak zwykłe karty wg rzadkości)
   function styleOf(card) {
-    if (card.type === 'spell' && SCHOOL[card.school]) return { kind: 'school', school: card.school };
     const rar = card.rarity || 1;
     if (rar >= 3) return { kind: 'legend' };
     if (rar === 2) return { kind: 'rare' };
@@ -78,13 +96,14 @@
 
     if (st.kind === 'legend' || st.kind === 'rare') {
       const legend = st.kind === 'legend';
+      const sh = legend ? 'herb' : 'kant'; // legendy: tarcza, rzadkie: ścięty prostokąt
       const pal = legend ? LEG_PAL : RARE_PAL;
       defs.push(grad(pal.grad));
-      body += `<path d="${shape('herb', 0)}" fill="url(#${id}t)"/>`;
-      body += `<path d="${shape('herb', 4)}" fill="none" stroke="url(#${id}g)" stroke-width="${legend ? 7 : 6}"/>`;
-      body += `<path d="${shape('herb', 1)}" fill="none" stroke="${pal.hi}" stroke-width="1" opacity=".8"/>`;
-      body += `<path d="${shape('herb', 8)}" fill="none" stroke="#2a1a05" stroke-width="1.6"/>`;
-      body += `<path d="${shape('herb', 12)}" fill="url(#${id}d)" stroke="url(#${id}g)" stroke-width="2"/>`;
+      body += `<path d="${shape(sh, 0)}" fill="url(#${id}t)"/>`;
+      body += `<path d="${shape(sh, 4)}" fill="none" stroke="url(#${id}g)" stroke-width="${legend ? 7 : 6}"/>`;
+      body += `<path d="${shape(sh, 1)}" fill="none" stroke="${pal.hi}" stroke-width="1" opacity=".8"/>`;
+      body += `<path d="${shape(sh, 8)}" fill="none" stroke="#2a1a05" stroke-width="1.6"/>`;
+      body += `<path d="${shape(sh, 12)}" fill="url(#${id}d)" stroke="url(#${id}g)" stroke-width="2"/>`;
       if (legend) {
         // gęsta ornamentyka krawędzi
         perim(4.5, 9).forEach(p => body += `<circle cx="${r1(p.x)}" cy="${r1(p.y)}" r="2.1" fill="url(#${id}r)"/>`);
@@ -104,7 +123,7 @@
         });
       } else {
         // rzadka: sparsze nity
-        perim(4.5, 22).forEach(p => body += `<circle cx="${r1(p.x)}" cy="${r1(p.y)}" r="3" fill="url(#${id}r)" stroke="#2a1a05"/>`);
+        ring(4.5, 22).forEach(p => body += `<circle cx="${r1(p.x)}" cy="${r1(p.y)}" r="3" fill="url(#${id}r)" stroke="#2a1a05"/>`);
       }
       // rogi, słoneczny promień, klejnot i wstęga
       const fl = (x, y, sx, sy) => `<g transform="translate(${x} ${y}) scale(${sx} ${sy})"><path d="M0 0 C10 0 18 4 18 14 C18 22 12 26 6 22 C2 19 4 13 9 14 C12 15 12 19 9 19" fill="none" stroke="${pal.acc}" stroke-width="1.6"/></g>`;

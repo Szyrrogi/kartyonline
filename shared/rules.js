@@ -44,6 +44,11 @@
       return card.rarity || 1;
     },
 
+    // Limit kopii w talii: zaklęcia zawsze 2, pozostałe karty wg rzadkości
+    limitOf(card) {
+      return card.type === 'spell' ? 2 : this.RARITY_LIMIT[this.rarityOf(card)];
+    },
+
     // Zwraca null gdy talia poprawna, w przeciwnym razie komunikat po polsku.
     validateDeck(db, deck) {
       if (!deck || typeof deck !== 'object') return 'Brak talii';
@@ -62,7 +67,7 @@
           return `${c.name} nie należy do szkoły ${RULES.SCHOOLS[deck.school]}`;
         }
         counts[id] = (counts[id] || 0) + 1;
-        const limit = RULES.RARITY_LIMIT[RULES.rarityOf(c)];
+        const limit = RULES.limitOf(c);
         if (counts[id] > limit) return `Za dużo kopii: ${c.name} (max ${limit})`;
       }
       if (deck.orb != null) {
@@ -79,7 +84,7 @@
       const col = {};
       for (const c of Object.values(db)) {
         if (c.hidden) continue;
-        col[c.id] = RULES.RARITY_LIMIT[RULES.rarityOf(c)];
+        col[c.id] = RULES.limitOf(c);
       }
       return col;
     },

@@ -29,7 +29,7 @@ function randomDeck(rnd = Math.random) {
   const cards = [];
   for (const c of pool) {
     if (cards.length >= RULES.DECK_SIZE) break;
-    const lim = RULES.RARITY_LIMIT[RULES.rarityOf(c)];
+    const lim = RULES.limitOf(c);
     const take = Math.min(lim, RULES.DECK_SIZE - cards.length);
     for (let i = 0; i < take && (counts[c.id] || 0) < lim; i++) {
       cards.push(c.id);
