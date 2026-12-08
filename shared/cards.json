@@ -71,9 +71,7 @@
     "atk": 2,
     "hp": 1,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "text": ""
   },
   {
@@ -85,9 +83,7 @@
     "atk": 0,
     "hp": 1,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "fx": "dzin",
     "trig": "passive",
     "text": "Jego atak jest zawsze równy obecnemu zdrowiu."
@@ -101,9 +97,7 @@
     "atk": 2,
     "hp": 3,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "text": ""
   },
   {
@@ -115,9 +109,7 @@
     "atk": 1,
     "hp": 2,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "fx": "kamikaze",
     "trig": "turnStart",
     "act": false,
@@ -133,9 +125,7 @@
     "atk": 1,
     "hp": 1,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "fx": "weteranDmg2",
     "trig": "death",
     "text": "Weteran: zadaj wybranej jednostce 2 obrażenia."
@@ -149,9 +139,7 @@
     "atk": 5,
     "hp": 1,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "text": ""
   },
   {
@@ -163,9 +151,7 @@
     "atk": 2,
     "hp": 2,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "fx": "suport",
     "trig": "passive",
     "text": "Pozostałe jednostki w rzędzie otrzymują +1 zdrowia."
@@ -179,9 +165,7 @@
     "atk": 2,
     "hp": 2,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "fx": "reveal3",
     "trig": "play",
     "partial": true,
@@ -196,9 +180,7 @@
     "atk": 3,
     "hp": 3,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "fx": "hpEot3",
     "trig": "play",
     "text": "Położenie: daj jednostce +3 zdrowia do końca tury."
@@ -212,9 +194,7 @@
     "atk": 2,
     "hp": 1,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "fx": "mag1hp",
     "trig": "passive",
     "text": "Twoje jednostki, które posiadają bazowo 1 zdrowia, mają bazowo 4 zdrowia."
@@ -228,9 +208,7 @@
     "atk": 2,
     "hp": 3,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "ranged": true,
     "text": "Atak z dystansu."
   },
@@ -243,9 +221,7 @@
     "atk": 2,
     "hp": 2,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "fx": "bounceAny",
     "trig": "play",
     "text": "Położenie: cofnij kartę do ręki właściciela."
@@ -259,9 +235,7 @@
     "atk": 4,
     "hp": 4,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "moveAny": true,
     "text": "Nieograniczony ruch."
   },
@@ -274,9 +248,7 @@
     "atk": 3,
     "hp": 3,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "ranged": true,
     "fx": "kontratak",
     "trig": "passive",
@@ -291,9 +263,7 @@
     "atk": 4,
     "hp": 5,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "fx": "czart",
     "trig": "active",
     "act": true,
@@ -309,9 +279,7 @@
     "atk": 7,
     "hp": 7,
     "rarity": 1,
-    "tags": [
-      "Potwór"
-    ],
+    "tags": [],
     "text": ""
   },
   {
@@ -486,7 +454,9 @@
     "atk": 3,
     "hp": 4,
     "rarity": 1,
-    "tags": [],
+    "tags": [
+      "Zwierzę"
+    ],
     "moveAny": true,
     "text": "Nieograniczony ruch."
   },
@@ -540,7 +510,9 @@
     "atk": 3,
     "hp": 4,
     "rarity": 1,
-    "tags": [],
+    "tags": [
+      "Zwierzę"
+    ],
     "moveAny": true,
     "fx": "destroyRanged",
     "trig": "play",
