@@ -751,7 +751,7 @@ test('Tancerz Ostrzy: may attack twice per turn, not three times', () => {
   assert.equal(third.ok, false);
 });
 
-test('Feniks: returns to hand instead of the graveyard when killed', () => {
+test('Feniks: lays an egg when killed, egg hatches after two turns', () => {
   let st = started();
   const p = st.active;
   const row = p === 0 ? 2 : 3; // środkowe rzędy, nie mur
@@ -759,7 +759,9 @@ test('Feniks: returns to hand instead of the graveyard when killed', () => {
   const e = put(st, 'n_mim', 1 - p, row, { permA: 20, permH: 50 });
   st = act(st, p, { type: 'attack', uid: f.uid, target: e.uid }).state;
   assert.ok(!Object.values(st.units).some(u => u.cid === 'b_feniks' && u.owner === p));
-  assert.ok(st.players[p].hand.some(i => i.cid === 'b_feniks'));
+  const egg = Object.values(st.units).find(u => u.owner === p && u.cid === 'b_jajo');
+  assert.ok(egg);
+  assert.equal(egg.hatch, 2);
   assert.ok(!st.players[p].gy.some(i => i.cid === 'b_feniks'));
 });
 
@@ -788,6 +790,7 @@ test('Barbarzyńca alone: shield absorbs the first counterattack', () => {
   let st = started();
   const p = st.active;
   const row = p === 0 ? 2 : 3; // środkowe rzędy, nie mur
+  st.players[p].startCost4 = false;
   const b = put(st, 'b_barbarzynca', p, row);
   const e = put(st, 'n_mim', 1 - p, row, { permA: -1, permH: 50 });
   assert.equal(stats(st, b).tarcza, true);
@@ -795,12 +798,12 @@ test('Barbarzyńca alone: shield absorbs the first counterattack', () => {
   assert.equal(st.units[b.uid].dmg, 0);
 });
 
-test('Barbarzyńca: no shield when another cost-4 unit is on the battlefield', () => {
+test('Barbarzyńca: no shield when the starting deck has another cost-4 unit', () => {
   const st = started();
   const p = st.active;
   const row = p === 0 ? 2 : 3; // środkowe rzędy, nie mur
+  st.players[p].startCost4 = true;
   const b = put(st, 'b_barbarzynca', p, row);
-  put(st, 'b_druid', p, row);
   assert.equal(stats(st, b).tarcza, false);
 });
 
@@ -812,4 +815,24 @@ test('Drzewo Ognia: gives +2 attack to adjacent own units', () => {
   const before = stats(st, n).atk;
   put(st, 'b_drzewo_ognia', p, row);
   assert.equal(stats(st, n).atk, before + 2);
+});
+
+test('Tchórz: retreats backward at end of turn when alone in its row', () => {
+  const st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3;
+  const m = put(st, 'n_mim', p, row);
+  const back = p === 0 ? row - 1 : row + 1;
+  const st2 = act(st, p, { type: 'end' }).state;
+  assert.equal(st2.units[m.uid].row, back);
+});
+
+test('Jednostka z 0 atakiem nie może atakować', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3;
+  const a = put(st, 'n_mim', p, row, { permA: -4 });
+  const e = put(st, 'n_mim', 1 - p, row, { permH: 50 });
+  const r = applyAction(st, p, { type: 'attack', uid: a.uid, target: e.uid });
+  assert.equal(r.ok, false);
 });

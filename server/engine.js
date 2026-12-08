@@ -203,7 +203,7 @@ function stats(st, u) {
   switch (c.fx) {
     case 'zwiadowca': bonA += all.filter(x => x.owner === seat && x.row === row && (DB[x.cid].tags || []).includes('Drzewo')).length; break;
     case 'kransoluDef': if (ROW_TYPES[row] === 'def') { bonA += 5; bonH += 5; } break;
-    case 'barbLone': if (!all.some(x => x.uid !== u.uid && DB[x.cid].cost === 4)) { res.moveAny = true; res.lifesteal = true; res.tarcza = true; } break;
+    case 'barbLone': if (!st.players[seat].startCost4) { res.moveAny = true; res.lifesteal = true; res.tarcza = true; } break;
     case 'nomadzi': { const n = count(x => DB[x.cid].faction === 'nomad'); bonA += 2 * n; bonH += 2 * n; break; }
     case 'sokol': { const n = count(x => x.cid === u.cid); bonA += 2 * n; break; }
     case 'wilk': { bonA += count(x => x.owner === seat && x.cid === u.cid); break; } // +1 za każdego innego własnego wilka
@@ -290,14 +290,19 @@ function removeDeadOnce(st, ev, dead) {
     const owner = st.players[u.owner];
     deleteUnit(st, u);
     const inst = { iid: u.iid, cid: u.cid };
-    if (def.fx === 'feniks') owner.hand.push(inst);                 // Feniks wraca na rękę
-    else if (!(def.tags || []).includes('Token')) owner.gy.push(inst); // żetony nie trafiają na cmentarz
+    if (!(def.tags || []).includes('Token') && def.fx !== 'feniks') owner.gy.push(inst); // żetony i Feniks nie trafiają na cmentarz
     if (ev) ev.push({ k: 'die', uid: u.uid, cid: u.cid, seat: u.owner });
     log(st, `Ginie: ${def.name}`);
     const fx = def.fx;
     if (fx === 'weteranDraw1') drawCards(st, u.owner, 1, ev);
     if (fx === 'weteranDmg2') { st.deathQueue = st.deathQueue || []; st.deathQueue.push({ seat: u.owner, dmg: 2 }); }
     if (fx === 'weteranMana1') owner.mana += 1;
+    if (fx === 'feniks') { // Feniks składa jajo na swoim miejscu; wykluje się po dwóch turach
+      const before = new Set(st.rows[row].units);
+      summonAt(st, u.owner, mkInst(st, 'b_jajo'), row, ev, false);
+      const egg = st.rows[row].units.map(id => st.units[id]).find(x => x && !before.has(x.uid));
+      if (egg) egg.hatch = 2;
+    }
     if (fx === 'weteranBuff11') {
       const own = allUnits(st).filter(x => x.owner === u.owner && !isTower(x));
       if (own.length) { const v = own[Math.floor(rand(st) * own.length)]; v.permA += 1; v.permH += 1; }
@@ -370,6 +375,8 @@ function newMatch({ decks, names, seed = Date.now() }) {
       name: names[s], deck, hand: [], gy: [], mana: 0, coins: 0, maxMana: 0, turns: 0,
       wall: WALL_HP, fatigue: 0, mullLeft: MULLIGAN_MAX, keep: false,
       orb: d.orb || null, faction: d.faction, school: d.school, powerStage: 0,
+      // Barbarzyńca: aktywny tylko, gdy w początkowej talii nie ma innych jednostek za 4
+      startCost4: d.cards.some(cid => cid !== 'b_barbarzynca' && DB[cid] && DB[cid].type === 'unit' && DB[cid].cost === 4),
     });
   }
   for (let s = 0; s < 2; s++) {
@@ -399,6 +406,10 @@ function beginTurn(st, ev) {
     u.sick = false;
     u.used = false;
     u.drugiCios = false;
+    if (u.hatch != null) { // jajo wykluwa się po dwóch turach właściciela
+      u.hatch -= 1;
+      if (u.hatch <= 0) { u.cid = 'b_feniks'; delete u.hatch; u.dmg = 0; u.sick = true; }
+    }
     u.moves = 0;
     u.moveAllow = 0;
     u.movedDist = 0;
@@ -423,12 +434,30 @@ function beginTurn(st, ev) {
   if (ev) ev.push({ k: 'turn', seat: s });
 }
 
+// Tchórz: na końcu tury właściciela cofa się o rząd w tył, jeśli jest sam w rzędzie
+// albo obok są wyłącznie inne tchórze. Cofa się tak daleko, jak może (wolne miejsce, bez muru).
+function retreatTchorz(st, seat) {
+  const dir = seat === 0 ? -1 : 1;
+  for (const u of unitsOf(st, seat)) {
+    if (!DB[u.cid].tchorz) continue;
+    for (let guard = 0; guard < ROWS; guard++) {
+      const others = st.rows[u.row].units.map(id => st.units[id]).filter(x => x && x.uid !== u.uid && !isTower(x));
+      if (!others.every(x => DB[x.cid].tchorz)) break;
+      const to = u.row + dir;
+      if (to < 0 || to >= ROWS) break;
+      if (st.rows[to].units.some(id => st.units[id] && isTower(st.units[id]))) break;
+      if (!relocate(st, u, to)) break;
+    }
+  }
+}
+
 function endTurn(st, seat, ev) {
   for (const u of allUnits(st)) { u.eotA = 0; u.eotH = 0; u.doubleDmg = false; u.dmg = 0; u.tarczaUsed = false; } // regeneracja na końcu tury (jak w MtG)
   for (const u of unitsOf(st, seat)) if (DB[u.cid].fx === 'energomanta' && st.units[u.uid]) castTowerRandom(st, seat, ev);
   for (const u of unitsOf(st, seat)) {
     if (DB[u.cid].ruch && !u.sick && u.moves === 0) { u.dmg = 99999; log(st, `${DB[u.cid].name} nie ruszyła się i ginie`); }
   }
+  retreatTchorz(st, seat);
   log(st, `Koniec tury: ${st.players[seat].name}`);
   st.active = 1 - seat;
   st.pending = null;
@@ -824,7 +853,7 @@ function runFx(st, seat, fx, ctx, ev) {
     case 'traper': p.deck.push(mkInst(st, 'b_pulapka'), mkInst(st, 'b_pulapka')); shuffle(st, p.deck); break;
     case 'nasiennik': p.deck.push(mkInst(st, 'b_nasienie'), mkInst(st, 'b_nasienie')); shuffle(st, p.deck); break;
     case 'ognikWiatru': drawCards(st, seat, 2, ev); drawCards(st, 1 - seat, 2, ev); break;
-    case 'ogrodnik': summonAt(st, seat, mkInst(st, 't_drzwi'), srcRow(st, ctx), ev, false); break;
+    case 'ogrodnik': summonAt(st, seat, mkInst(st, 't_drzewo_karta'), srcRow(st, ctx), ev, false); break;
     case 'nasienie': { // zasadzone nasienie staje się losowym drzewem
       const u = ctx.uid != null ? st.units[ctx.uid] : null;
       if (u) { const T = ['t_drzewo_karta', 't_drzewo_mana', 't_drzewo_wzmoc']; u.cid = T[Math.floor(rand(st) * T.length)]; }
@@ -905,6 +934,7 @@ function attack(st, seat, uid, target, ev) {
   const a = ownUnit(st, seat, uid);
   checkAct(a);
   const sa = stats(st, a);
+  if (sa.atk <= 0) fail('Jednostka z 0 atakiem nie może atakować');
   if (target === 'wall') {
     const wallOwner = 1 - seat;
     if (a.row !== wallEdgeRow(wallOwner)) fail('Mur można zaatakować tylko z jego rzędu przy murze');
@@ -954,6 +984,7 @@ function group(st, seat, uids, targetUid, ev) {
   const attackers = uids.map(id => ownUnit(st, seat, id));
   for (const a of attackers) {
     checkAct(a);
+    if (stats(st, a).atk <= 0) fail('Jednostka z 0 atakiem nie może atakować');
     if (Math.abs(a.row - t.row) > stats(st, a).range) fail('Jedna z jednostek jest poza zasięgiem');
   }
   for (const a of attackers) a.used = true;

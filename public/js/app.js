@@ -576,7 +576,7 @@
     renderDecks();
   }
   // Kreator: frakcja i szkoła jako ikony, potem przycisk "Stwórz talię".
-  const FACTION_ICONS = { nomad: '🐪', human: '🛡️', necro: '💀', dwarf: '⛏️', barb: '🪓' };
+  const FACTION_ICONS = { nomad: '🐪', human: '🛡️', necro: '💀', dwarf: '⛏️', barb: '🪓', elf: '🌿' };
   const SCHOOL_ICONS = { water: '💧', earth: '🪨', fire: '🔥', air: '🌪️' };
   function startCreate() {
     if (!isAccount()) return toast('Talie tworzy się na koncie – załóż je na ekranie logowania');

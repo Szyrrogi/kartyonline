@@ -3,10 +3,10 @@
   'use strict';
 
   const RULES = {
-    FACTIONS: { neutral: 'Neutralne', nomad: 'Nomadzi', human: 'Ludzie', necro: 'Nekromanci', dwarf: 'Krasnoludy', barb: 'Barbarzyńcy' },
+    FACTIONS: { neutral: 'Neutralne', nomad: 'Nomadzi', human: 'Ludzie', necro: 'Nekromanci', dwarf: 'Krasnoludy', barb: 'Barbarzyńcy', elf: 'Elfy' },
     SCHOOLS: { water: 'Woda', earth: 'Ziemia', fire: 'Ogień', air: 'Powietrze' },
     SCHOOL_COLORS: { water: '#3b82f6', earth: '#84cc16', fire: '#ef4444', air: '#a78bfa' },
-    FACTION_COLORS: { neutral: '#9ca3af', nomad: '#d97706', human: '#60a5fa', necro: '#8b5cf6', dwarf: '#a16207', barb: '#b91c1c' },
+    FACTION_COLORS: { neutral: '#9ca3af', nomad: '#d97706', human: '#60a5fa', necro: '#8b5cf6', dwarf: '#a16207', barb: '#b91c1c', elf: '#16a34a' },
 
     // 6 rzędów: obronny, wsparcia, ofensywny, ofensywny, wsparcia, obronny.
     ROW_TYPES: ['def', 'sup', 'off', 'off', 'sup', 'def'],

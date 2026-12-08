@@ -44,6 +44,9 @@
   const GOLD = ['#fff6c8', '#d9a33e', '#6b4310', '#e8b84a', '#fff2b0'];
   const COMMON_TEX = [8, 10, 4, 2];
   const RARE_TEX = [3, 6, 12, 2];
+  // Paleta rzadkich (fiolet i srebro) i legendarnych (złoto)
+  const RARE_PAL = { grad: ['#f5f3ff', '#a78bfa', '#4c1d95', '#ddd6fe'], hi: '#ede9fe', acc: '#c4b5fd' };
+  const LEG_PAL = { grad: GOLD, hi: '#fff2b0', acc: '#f2c14e' };
 
   // Opis sposobu rysowania obramówki dla danej karty
   function styleOf(card) {
@@ -75,10 +78,11 @@
 
     if (st.kind === 'legend' || st.kind === 'rare') {
       const legend = st.kind === 'legend';
-      defs.push(grad(GOLD));
+      const pal = legend ? LEG_PAL : RARE_PAL;
+      defs.push(grad(pal.grad));
       body += `<path d="${shape('herb', 0)}" fill="url(#${id}t)"/>`;
       body += `<path d="${shape('herb', 4)}" fill="none" stroke="url(#${id}g)" stroke-width="${legend ? 7 : 6}"/>`;
-      body += `<path d="${shape('herb', 1)}" fill="none" stroke="#fff2b0" stroke-width="1" opacity=".8"/>`;
+      body += `<path d="${shape('herb', 1)}" fill="none" stroke="${pal.hi}" stroke-width="1" opacity=".8"/>`;
       body += `<path d="${shape('herb', 8)}" fill="none" stroke="#2a1a05" stroke-width="1.6"/>`;
       body += `<path d="${shape('herb', 12)}" fill="url(#${id}d)" stroke="url(#${id}g)" stroke-width="2"/>`;
       if (legend) {
@@ -103,11 +107,11 @@
         perim(4.5, 22).forEach(p => body += `<circle cx="${r1(p.x)}" cy="${r1(p.y)}" r="3" fill="url(#${id}r)" stroke="#2a1a05"/>`);
       }
       // rogi, słoneczny promień, klejnot i wstęga
-      const fl = (x, y, sx, sy) => `<g transform="translate(${x} ${y}) scale(${sx} ${sy})"><path d="M0 0 C10 0 18 4 18 14 C18 22 12 26 6 22 C2 19 4 13 9 14 C12 15 12 19 9 19" fill="none" stroke="#f2c14e" stroke-width="1.6"/></g>`;
+      const fl = (x, y, sx, sy) => `<g transform="translate(${x} ${y}) scale(${sx} ${sy})"><path d="M0 0 C10 0 18 4 18 14 C18 22 12 26 6 22 C2 19 4 13 9 14 C12 15 12 19 9 19" fill="none" stroke="${pal.acc}" stroke-width="1.6"/></g>`;
       body += fl(20, 20, 1, 1) + fl(W - 20, 20, -1, 1) + fl(20, H - 20, 1, -1) + fl(W - 20, H - 20, -1, -1);
       for (let i = 0; i <= 12; i++) {
         const a = Math.PI + (i / 12) * Math.PI, rr = i % 2 ? 22 : 28;
-        body += `<line x1="${r1(W / 2 + Math.cos(a) * 14)}" y1="${r1(4 + Math.sin(a) * 14)}" x2="${r1(W / 2 + Math.cos(a) * rr)}" y2="${r1(4 + Math.sin(a) * rr)}" stroke="#f2c14e" stroke-width="${i % 2 ? 1 : 2}" stroke-linecap="round"/>`;
+        body += `<line x1="${r1(W / 2 + Math.cos(a) * 14)}" y1="${r1(4 + Math.sin(a) * 14)}" x2="${r1(W / 2 + Math.cos(a) * rr)}" y2="${r1(4 + Math.sin(a) * rr)}" stroke="${pal.acc}" stroke-width="${i % 2 ? 1 : 2}" stroke-linecap="round"/>`;
       }
       body += `<circle cx="${W / 2}" cy="4" r="9" fill="url(#${id}g)" stroke="#2a1a05" stroke-width="1.2"/>`;
       body += `<path d="M${W / 2} -3 L${W / 2 + 5} 4 L${W / 2} 11 L${W / 2 - 5} 4 Z" fill="#7fd6ff" stroke="#f2c14e" stroke-width="1"/>`;
@@ -124,6 +128,11 @@
       body += `<path d="${shape('prost', 10)}" fill="url(#${id}d)" stroke="url(#${id}g)" stroke-width="1.2"/>`;
       if (sc) {
         body += `<path d="M${W / 2} -3 L${W / 2 + 5} 4 L${W / 2} 11 L${W / 2 - 5} 4 Z" fill="${sc.gem}" stroke="#f2c14e" stroke-width="1"/>`;
+        // zaklęcia: podwójna obwódka w kolorze szkoły i runiczne kropki w rogach
+        body += `<path d="${shape('prost', 14)}" fill="none" stroke="${sc.gem}" stroke-width="1" opacity=".9"/>`;
+        [[14, 14], [W - 14, 14], [14, H - 14], [W - 14, H - 14]].forEach(([x, y]) => {
+          body += `<circle cx="${x}" cy="${y}" r="3" fill="${sc.gem}" stroke="#2a1a05" stroke-width=".5"/>`;
+        });
       }
     }
     return `<svg class="frame" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs>${defs.join('')}</defs>${body}</svg>`;
