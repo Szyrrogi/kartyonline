@@ -178,6 +178,8 @@ function discardInst(st, seat, inst, ev) {
 }
 
 // ---------- statystyki (z bonusami) ----------
+function addWeather(st, r, kind) { if (!st.weather[r].includes(kind)) st.weather[r].push(kind); }
+
 // Definicja karty; wyciszona jednostka (zaklęcie Zablokuj) nie ma efektów ani zdolności.
 function eff(u) { return u.silenced ? { ...DB[u.cid], fx: null, act: false, trig: null } : DB[u.cid]; }
 
@@ -234,6 +236,7 @@ function stats(st, u) {
 
   let hpMax = baseHp + u.permH + u.eotH + bonH;
   let atk = c.atk + u.permA + u.eotA + bonA;
+  if (st.weather[row] && st.weather[row].includes('water')) { const d = c.wodnik ? 1 : -1; atk += d; hpMax += d; } // woda: -1/-1 (Wodnik: +1/+1)
   if (c.fx === 'dzin') atk = (hpMax - u.dmg) + u.permA + u.eotA;
   res.range = (res.ranged ? 2 : 1) + (c.fx === 'zasieg' ? 1 : 0);
   res.atk = Math.max(0, atk);
@@ -363,10 +366,11 @@ function newMatch({ decks, names, seed = Date.now() }) {
   const st = {
     seed: (seed >>> 0) || 1, nextIid: 1, nextUid: 1,
     active: 0, turnNo: 0, phase: 'mulligan', winner: null, pending: null,
-    rows: [], units: {}, players: [], log: [],
+    rows: [], units: {}, weather: [], players: [], log: [],
   };
   for (let r = 0; r < ROWS; r++) {
     st.rows.push({ owner: r < 3 ? 0 : 1, units: [] });
+    st.weather.push([]);
   }
   for (let s = 0; s < 2; s++) {
     const d = decks[s];
@@ -416,6 +420,11 @@ function beginTurn(st, ev) {
   }
   if (st.turnNo > 1) drawCards(st, s, 1, ev);
   if (allUnits(st).some(u => u.owner === s && DB[u.cid].fx === 'adept')) refillTower(st, s);
+  for (let r = 0; r < ROWS; r++) {
+    if (st.weather[r].includes('fire')) {
+      for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2, {}, ev);
+    }
+  }
   // Kamikaze (arkusz): na początku tury swojego właściciela zadaje 3 obrażenia w swoim rzędzie i w rzędzie przed sobą.
   for (const u of [...unitsOf(st, s)]) {
     if (DB[u.cid].fx !== 'kamikaze') continue;
@@ -773,6 +782,13 @@ function runFx(st, seat, fx, ctx, ev) {
       summonAt(st, seat, { iid: st.nextIid++, cid: c.id }, t.row, ev, true);
       break;
     }
+    case 'waterRow': case 'sztorm': {
+      const r = t.row;
+      if (!Number.isInteger(r) || !(r >= 1 && r <= 4)) fail('Efekt wody kładziemy na rzędzie wsparcia lub ataku');
+      addWeather(st, r, 'water');
+      break;
+    }
+    case 'floodAll': for (let r = 0; r < ROWS; r++) addWeather(st, r, 'water'); break;
     case 'wallHeal5': p.wall += 5 + spellPower(st, seat); break;
     case 'doubleDmg': anyUnit(st, t.uid).doubleDmg = true; break;
     case 'forceAttack': {
@@ -787,6 +803,12 @@ function runFx(st, seat, fx, ctx, ev) {
       const r = t.row;
       if (!Number.isInteger(r) || r < 0 || r >= ROWS) fail('Wybierz rząd');
       for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2, {}, ev);
+      break;
+    }
+    case 'fireRow': {
+      const r = t.row;
+      if (!Number.isInteger(r) || !(r >= 1 && r <= 4)) fail('Ogień kładziemy na rzędzie wsparcia lub ataku');
+      addWeather(st, r, 'fire');
       break;
     }
     case 'sacrifice': {
@@ -804,6 +826,7 @@ function runFx(st, seat, fx, ctx, ev) {
       for (const u of allUnits(st)) if (u.owner !== seat && !isTower(u)) dealDamage(st, u.uid, n, {}, ev);
       break;
     }
+    case 'clearWeather': st.weather = st.weather.map(() => []); break;
     case 'retreatRow': shiftRow(st, seat, t.row, seat === 0 ? -1 : 1); break;
     case 'advanceRow': shiftRow(st, seat, t.row, seat === 0 ? 1 : -1); break;
     case 'summonDeck3': {
@@ -830,6 +853,7 @@ function runFx(st, seat, fx, ctx, ev) {
       break;
     }
     case 'kopista': { // kopiuje atak i zdrowie wybranej przyjaznej jednostki
+      if (p.deck.some(i => DB[i.cid].cost === 3)) break; // działa tylko, gdy w talii nie ma karty za 3
       if (t.uid == null) break;
       const me = st.units[ctx.uid];
       const tg = friendUnit(st, seat, t.uid);
@@ -1196,6 +1220,7 @@ function view(st, seat) {
       cands: st.pending.cands || [], el: st.pending.el || null,
     } : null,
     rows: st.rows.map(r => ({ owner: r.owner, units: r.units.map(unitView) })),
+    weather: st.weather.map(w => w.slice()),
     me: {
       name: me.name,
       hand: me.hand.map(i => ({ iid: i.iid, cid: i.cid, orb: !!i.orb, cost: costOf(st, seat, i.cid) })),

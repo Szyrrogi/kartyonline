@@ -827,3 +827,25 @@ test('Zablokuj: the chosen enemy loses its ability', () => {
   const r = applyAction(st, p, { type: 'ability', uid: d.uid, t: { uid: me.uid } });
   assert.equal(r.ok, false);
 });
+
+test('water weather: -1/-1 for units in the flooded row, Wodnik gets +1/+1', () => {
+  const st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3;
+  const u = put(st, 'n_mim', p, row);
+  const before = stats(st, u).atk;
+  st.weather[row] = ['water'];
+  assert.equal(stats(st, u).atk, before - 1);
+  const w = put(st, 'n_pirat', p, row);
+  assert.equal(stats(st, w).atk, DB['n_pirat'].atk + 1);
+});
+
+test('Uspokojenie Nieba (air, cost 0): removes all weather from the board', () => {
+  let st = started();
+  const p = st.active;
+  st.weather[2] = ['water'];
+  st.weather[3] = ['fire'];
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_a9' });
+  st = act(st, p, { type: 'play', h: 0 }).state;
+  assert.deepEqual(st.weather.map(w => w.length).reduce((a, b) => a + b, 0), 0);
+});

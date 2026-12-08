@@ -104,6 +104,7 @@
       case 'ludzWskrz': return isUnit ? [{ type: 'gy', max: 1, cost: 4, optional: true }] : [];
       case 'raiseMany': return [{ type: 'row', own: true }, { type: 'gy', max: 5, multi: 5, cost: 1 }];
       case 'summonRandom4': case 'summonDeck3': return [{ type: 'row', own: true }];
+      case 'waterRow': case 'fireRow': case 'sztorm': return [{ type: 'row', min: 1, max: 4 }];
       case 'zablokuj': return [{ type: 'unit', side: 'enemy' }];
       case 'dmgRow2': case 'forceAttack': case 'retreatRow': case 'advanceRow': return [{ type: 'row' }];
       default: return [];
@@ -626,13 +627,24 @@
     host.t = setTimeout(() => { host.innerHTML = ''; }, 2600);
   }
 
+  function epicWeather(kind, r) {
+    const board = $('#board');
+    if (board) { board.classList.remove('quake'); void board.offsetWidth; board.classList.add('quake'); }
+    showBanner(kind === 'fire' ? '🔥 POLE PŁONIE! 🔥' : '🌊 POLE ZATOPIONE! 🌊', 1800);
+    sfx(kind === 'fire' ? 'hit' : 'wall');
+    const row = document.querySelector('.row-line[data-row="' + r + '"]');
+    if (row) { row.classList.add('epic-' + kind); setTimeout(() => row.classList.remove('epic-' + kind), 1800); }
+  }
+
   function rowEl(r) {
     const row = rowOf(r);
     const mine = row.owner === seat;
     const typ = C.R.ROW_TYPES[r];
+    const wl = V.weather[r] || [];
+    const wet = wl.includes('water'), burn = wl.includes('fire');
     const wallOfOpp = r === edgeRowOfWall(1 - seat);
     const wallOfMe = r === edgeRowOfWall(seat);
-    let cls = 'row-line ' + (mine ? 'mine' : 'theirs') + ((wallOfOpp || wallOfMe) ? ' edge' : '');
+    let cls = 'row-line ' + (mine ? 'mine' : 'theirs') + (wet ? ' wet' : '') + (burn ? ' burning' : '') + ((wallOfOpp || wallOfMe) ? ' edge' : '');
     const step = build && cur();
     if (step && rowCandidate(step, r)) cls += ' cand';
     else if (!build && sel && myTurn() && canMoveTo(unitById(sel.uid), r)) cls += ' cand-move';
@@ -643,6 +655,7 @@
     const headKids = [
       E('b', { text: title }),
       (wallOfOpp || wallOfMe) ? null : E('span', { class: 'flag ' + (mine ? 'me' : 'opp'), text: mine ? 'Twój teren' : 'Teren wroga' }),
+      E('span', { class: 'weather', text: (wet ? '💧' : '') + (burn ? '🔥' : '') }),
     ];
     const head = E('div', { class: 'row-head' }, ...headKids);
     const fxLayer = burn
@@ -1187,6 +1200,7 @@
     update(view, events) {
       if (!C) return;
       const prevActive = V ? V.active : -1;
+      const oldWeather = V ? V.weather : null;
       const oldCid = new Map();
       if (V) for (const row of V.rows) for (const u of row.units) oldCid.set(u.uid, u.cid);
       const nameOf = (uid) => { const c = oldCid.get(uid) || (unitById(uid) || {}).cid; return c ? cardName(c) : '?'; };
@@ -1199,6 +1213,13 @@
       if (V.active !== prevActive && V.phase === 'play') {
         if (V.active === seat) showBanner('TWOJA TURA');
         else showBanner('TURA PRZECIWNIKA', 1100);
+      }
+      if (oldWeather) {
+        view.weather.forEach((w, r) => {
+          const was = oldWeather[r] || [];
+          if (w.includes('fire') && !was.includes('fire')) epicWeather('fire', r);
+          if (w.includes('water') && !was.includes('water')) epicWeather('water', r);
+        });
       }
       newUids = new Set();
       for (const ev of events || []) if (ev.k === 'play' || ev.k === 'summon') newUids.add(ev.uid);

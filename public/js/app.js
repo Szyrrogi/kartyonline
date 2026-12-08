@@ -120,7 +120,7 @@
     const color = c.type === 'spell' ? R.SCHOOL_COLORS[c.school] : R.FACTION_COLORS[c.faction];
     const kind = c.type === 'spell'
       ? `${c.school ? "Zaklęcie · " + R.SCHOOLS[c.school] : "Zaklęcie"}`
-      : `${R.FACTIONS[c.faction]}${c.tags && c.tags.length ? ' · ' + c.tags.join(', ') : ''}`;
+      : (c.tags && c.tags.length ? c.tags.join(', ') : 'Jednostka');
     const node = el('div', { class: cls.join(' '), title: `${c.name}\n${c.text || ''}` },
       el('div', { class: 'fbar', style: `background:${color || '#888'}` }),
       el('div', { class: 'cost', text: String(opts.cost != null ? opts.cost : c.cost) }),

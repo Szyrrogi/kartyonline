@@ -14,7 +14,8 @@
     "fx": "pirat",
     "trig": "play",
     "todo": false,
-    "text": "Położenie: Dodaj 2 monety."
+    "text": "Wodnik 1. Położenie: dodaj 2 monety.",
+    "wodnik": true
   },
   {
     "id": "n_statek",
@@ -26,7 +27,10 @@
     "hp": 4,
     "rarity": 1,
     "tags": [],
-    "text": ""
+    "text": "Wodnik 1. Położenie: zagraj sztorm – połóż efekt wody na wybrany rząd.",
+    "wodnik": true,
+    "fx": "sztorm",
+    "trig": "play"
   },
   {
     "id": "n_armata",
@@ -40,7 +44,7 @@
     "tags": [],
     "fx": "armata",
     "trig": "play",
-    "text": "Położenie: Wydaj X monet i zadaj X obrażeń."
+    "text": "Położenie: wydaj X monet i zadaj X obrażeń."
   },
   {
     "id": "n_kapitan",
@@ -56,7 +60,7 @@
     ],
     "fx": "kapitan",
     "trig": "play",
-    "text": "Położenie: Wydaj X monet i zyskaj +X/X."
+    "text": "Położenie: wydaj X monet i zyskaj +X/X."
   },
   {
     "id": "n_imp",
@@ -117,7 +121,7 @@
     "fx": "kamikaze",
     "trig": "turnStart",
     "act": false,
-    "text": "Na początku tury zadaj 3 obrażenia wszystkim jednostkom w swoim rzędzie oraz w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 6. (Przeładowanie – na razie nieaktywne.)",
+    "text": "Na początku tury zadaj 3 obrażenia wszystkim jednostkom w swoim rzędzie oraz w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 6. (Na razie nieaktywne.)",
     "partial": true
   },
   {
@@ -181,7 +185,7 @@
     "fx": "reveal3",
     "trig": "play",
     "partial": true,
-    "text": "Położenie: zobacz 3 karty z wierzchu talii przeciwnika, następnie ułóż je w dowolnej kolejności. (Na razie tylko podgląd.)"
+    "text": "Położenie: podejrzyj 3 karty z wierzchu talii przeciwnika (tylko podgląd)."
   },
   {
     "id": "n_demon_obok",
@@ -293,7 +297,7 @@
     "fx": "czart",
     "trig": "active",
     "act": true,
-    "text": "Moc specjalna: zadaj 3 obrażenia wszystkim jednostkom w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 6. (Przeładowanie – na razie nieaktywne.)",
+    "text": "Moc specjalna: zadaj 3 obrażenia wszystkim jednostkom w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 6. (Na razie nieaktywne.)",
     "partial": true
   },
   {
@@ -350,7 +354,7 @@
     "tags": [],
     "fx": "skoczek",
     "trig": "passive",
-    "text": "Za każdym razem jak się poruszy zyskaj monetę. Ruchliwość.",
+    "text": "Za każdym ruchem zyskaj monetę. Ruchliwość.",
     "ruch": true
   },
   {
@@ -443,7 +447,7 @@
     "tags": [],
     "fx": "dmgUnit2",
     "trig": "play",
-    "text": "Położenie: zadaje wybranej jednostce 2 obrażenia."
+    "text": "Położenie: zadaj wybranej jednostce 2 obrażenia."
   },
   {
     "id": "h_medyk",
@@ -550,7 +554,7 @@
     "cost": 5,
     "atk": 1,
     "hp": 2,
-    "rarity": 1,
+    "rarity": 3,
     "tags": [],
     "fx": "taktyk",
     "trig": "passive",
@@ -612,7 +616,9 @@
     "atk": 1,
     "hp": 1,
     "rarity": 1,
-    "tags": [],
+    "tags": [
+      "Szkielet"
+    ],
     "text": ""
   },
   {
@@ -638,7 +644,9 @@
     "atk": 1,
     "hp": 2,
     "rarity": 1,
-    "tags": [],
+    "tags": [
+      "Szkielet"
+    ],
     "text": ""
   },
   {
@@ -650,7 +658,9 @@
     "atk": 1,
     "hp": 1,
     "rarity": 1,
-    "tags": [],
+    "tags": [
+      "Szkielet"
+    ],
     "ranged": true,
     "text": "Atak z dystansu."
   },
@@ -772,7 +782,9 @@
     "atk": 6,
     "hp": 6,
     "rarity": 1,
-    "tags": [],
+    "tags": [
+      "Szkielet"
+    ],
     "text": ""
   },
   {
@@ -915,7 +927,7 @@
     "fx": "monetaZiom",
     "trig": "active",
     "act": true,
-    "text": "Moc specjalna: otrzymujesz 1 monetę do końca tury."
+    "text": "Moc specjalna: otrzymujesz 1 manę do końca tury."
   },
   {
     "id": "d_odpychacz",
@@ -1067,7 +1079,7 @@
     "rarity": 2,
     "fx": "drawToOpp",
     "trig": "spell",
-    "text": "Dobieraj karty, aż będziesz miał tyle co oponent."
+    "text": "Dobieraj karty, aż będziesz miał tyle co przeciwnik."
   },
   {
     "id": "s_w6",
@@ -1144,7 +1156,7 @@
     "rarity": 2,
     "fx": "wallDmgGY",
     "trig": "spell",
-    "text": "Zadaj 1 obrażenie murowi oponenta za każdą kartę na cmentarzu (Twoim)."
+    "text": "Zadaj 1 obrażenie murowi przeciwnika za każdą kartę na cmentarzu (Twoim)."
   },
   {
     "id": "s_f1",
@@ -1287,7 +1299,7 @@
     "rarity": 1,
     "fx": "zablokuj",
     "trig": "spell",
-    "text": "Wybrana wroga jednostka traci wszystkie swoje efekty."
+    "text": "Wybrana wroga jednostka traci wszystkie efekty."
   },
   {
     "id": "coin",
@@ -1550,7 +1562,7 @@
     "tags": [],
     "trig": "play",
     "todo": false,
-    "text": "Położenie: przyzwij losowego żywiołaka o koszcie 3 w żywiole Twojej szkoły magii.",
+    "text": "Położenie: przyzwij losowego żywiołaka o koszcie 3 z żywiołem Twojej szkoły magii.",
     "fx": "zywiol3"
   },
   {
@@ -1568,7 +1580,7 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: przywróć 1 zdrowia twoim murom."
+    "text": "Położenie: przywróć 1 zdrowia swoim murom."
   },
   {
     "id": "e_woda_2",
@@ -1585,7 +1597,7 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: przywróć 2 zdrowia twoim murom."
+    "text": "Położenie: przywróć 2 zdrowia swoim murom."
   },
   {
     "id": "e_woda_3",
@@ -1602,7 +1614,7 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: przywróć 3 zdrowia twoim murom."
+    "text": "Położenie: przywróć 3 zdrowia swoim murom."
   },
   {
     "id": "e_woda_4",
@@ -1619,7 +1631,7 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: przywróć 4 zdrowia twoim murom."
+    "text": "Położenie: przywróć 4 zdrowia swoim murom."
   },
   {
     "id": "e_woda_5",
@@ -1636,7 +1648,7 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: przywróć 5 zdrowia twoim murom."
+    "text": "Położenie: przywróć 5 zdrowia swoim murom."
   },
   {
     "id": "e_ogien_1",
@@ -1653,7 +1665,7 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 1 obrażeń wybranemu wrogowi."
+    "text": "Położenie: zadaj 1 obrażenie wybranemu wrogowi."
   },
   {
     "id": "e_ogien_2",
@@ -1670,7 +1682,7 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 2 obrażeń wybranemu wrogowi."
+    "text": "Położenie: zadaj 2 obrażenia wybranemu wrogowi."
   },
   {
     "id": "e_ogien_3",
@@ -1687,7 +1699,7 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 3 obrażeń wybranemu wrogowi."
+    "text": "Położenie: zadaj 3 obrażenia wybranemu wrogowi."
   },
   {
     "id": "e_ogien_4",
@@ -1704,7 +1716,7 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 4 obrażeń wybranemu wrogowi."
+    "text": "Położenie: zadaj 4 obrażenia wybranemu wrogowi."
   },
   {
     "id": "e_ogien_5",
@@ -1907,7 +1919,7 @@
     ],
     "fx": "wilk",
     "trig": "passive",
-    "text": "+1 ataku za każdego innego twojego wilka na polu bitwy."
+    "text": "+1 ataku za każdego innego swojego wilka na polu bitwy."
   },
   {
     "id": "k_przewodnik",
@@ -1946,11 +1958,11 @@
     "cost": 3,
     "atk": 3,
     "hp": 3,
-    "rarity": 1,
+    "rarity": 2,
     "tags": [],
     "fx": "kopista",
     "trig": "play",
-    "text": "Położenie: skopiuj statystyki wybranej przyjaznej jednostki."
+    "text": "Położenie: jeżeli w Twojej talii nie ma żadnej karty za 3, skopiuj statystyki wybranej przyjaznej jednostki."
   },
   {
     "id": "n_aniol_mocy",
@@ -2432,5 +2444,60 @@
     "fx": "zaglada",
     "trig": "play",
     "text": "Położenie: zadaj każdej wrogiej jednostce tyle obrażeń, ile różnych kosztów mają zaklęcia, które zagrałeś w tej grze."
+  },
+  {
+    "id": "s_w1",
+    "name": "Uderzenie Przypływu",
+    "type": "spell",
+    "school": "water",
+    "cost": 1,
+    "rarity": 2,
+    "fx": "waterRow",
+    "trig": "spell",
+    "text": "Połóż efekt wody na wybrane pole ofensywy lub wsparcia. Jednostki w rzędzie dostają -1/-1 (Wodnik: +1/+1)."
+  },
+  {
+    "id": "s_w7",
+    "name": "Potop Pradawnych Mórz",
+    "type": "spell",
+    "school": "water",
+    "cost": 4,
+    "rarity": 2,
+    "fx": "floodAll",
+    "trig": "spell",
+    "text": "Zalej wszystkie rzędy wodą. Jednostki dostają -1/-1 (Wodnik: +1/+1)."
+  },
+  {
+    "id": "s_f3",
+    "name": "Pożoga Frontu",
+    "type": "spell",
+    "school": "fire",
+    "cost": 3,
+    "rarity": 2,
+    "fx": "fireRow",
+    "trig": "spell",
+    "text": "Podpal dowolny rząd wsparcia lub ofensywy. Na początku każdej tury (po regeneracji) jednostki w tym rzędzie biorą 2 obrażenia."
+  },
+  {
+    "id": "s_a2",
+    "name": "Rozpędzenie Burzy",
+    "type": "spell",
+    "school": "air",
+    "cost": 1,
+    "rarity": 2,
+    "fx": "clearWeather",
+    "trig": "spell",
+    "text": "Usuń efekty pogodowe z planszy."
+  },
+  {
+    "id": "s_a9",
+    "name": "Uspokojenie Nieba",
+    "type": "spell",
+    "school": "air",
+    "cost": 0,
+    "rarity": 1,
+    "fx": "clearWeather",
+    "trig": "spell",
+    "text": "Usuń wszystkie efekty pogodowe z planszy."
   }
 ]
