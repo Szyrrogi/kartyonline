@@ -279,14 +279,48 @@ test('Dżin attacks with its current HP', () => {
   assert.equal(stats(st, big).atk, 5);
 });
 
-test('Straż gets +2/+2 with three copies on the battlefield', () => {
+test('Wilk: +1 attack per other own wolf, enemy wolves do not count', () => {
   const st = started();
-  const s1 = put(st, 'h_straz', 0, 2);
-  const base = stats(st, s1);
-  put(st, 'h_straz', 0, 2);
-  put(st, 'h_straz', 1, 3);
-  assert.equal(stats(st, s1).atk, base.atk + 2);
-  assert.equal(stats(st, s1).hp, base.hp + 2);
+  const w1 = put(st, 'b_wilk', 0, 2);
+  const base = stats(st, w1).atk;
+  put(st, 'b_wilk', 1, 3);            // wróg: nie liczy się
+  assert.equal(stats(st, w1).atk, base);
+  put(st, 'b_wilk', 0, 2);            // własny wilk: +1
+  assert.equal(stats(st, w1).atk, base + 1);
+});
+
+test('Pustynny Przewodnik: +2/+2 with three own nomads on the battlefield', () => {
+  const st = started();
+  const g = put(st, 'k_przewodnik', 0, 2);
+  const before = stats(st, g);
+  put(st, 'k_nomadzi', 0, 3);
+  put(st, 'k_nomadzi', 0, 3);
+  assert.equal(stats(st, g).atk, before.atk + 2);
+  assert.equal(stats(st, g).hp, before.hp + 2);
+});
+
+test('Kopista: placed copy takes attack and health of the chosen friendly unit', () => {
+  let st = started();
+  const p = st.active;
+  const row = st.rows.findIndex(r => r.owner === p);
+  const friend = put(st, 'n_furiat', p, row);
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'n_kopista' });
+  giveMana(st, p, 5);
+  st = act(st, p, { type: 'play', h: 0, row, t: { uid: friend.uid } }).state;
+  const copy = st.rows[row].units.map(id => st.units[id]).find(u => u.cid === 'n_kopista');
+  assert.ok(copy);
+  assert.equal(stats(st, copy).atk, stats(st, friend).atk);
+  assert.equal(stats(st, copy).hp, stats(st, friend).hp);
+});
+
+test('Mim cannot attack', () => {
+  const st = started();
+  const p = st.active;
+  const mim = put(st, 'n_mim', p, 2);
+  const enemy = put(st, 'h_chlop', 1 - p, 3);
+  const r = applyAction(st, p, { type: 'attack', uid: mim.uid, target: enemy.uid });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /Tchórz/);
 });
 
 test('summoning sick unit: placed unit has sick flag until next own turn', () => {
@@ -703,4 +737,79 @@ test('Archanioł: can be placed without a graveyard target', () => {
   st = act(st, p, { type: 'play', h: 0, row, t: {} }).state;
   assert.ok(st.rows[row].units.some(id => st.units[id].cid === 'h_archaniol'));
   assert.equal(st.players[p].gy.length, gyBefore);
+});
+
+test('Tancerz Ostrzy: may attack twice per turn, not three times', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3; // środkowe rzędy, nie mur
+  const a = put(st, 'b_tancerz', p, row);
+  const e = put(st, 'n_mim', 1 - p, row, { permA: -50, permH: 50 });
+  st = act(st, p, { type: 'attack', uid: a.uid, target: e.uid }).state;
+  st = act(st, p, { type: 'attack', uid: a.uid, target: e.uid }).state;
+  const third = applyAction(st, p, { type: 'attack', uid: a.uid, target: e.uid });
+  assert.equal(third.ok, false);
+});
+
+test('Feniks: returns to hand instead of the graveyard when killed', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3; // środkowe rzędy, nie mur
+  const f = put(st, 'b_feniks', p, row);
+  const e = put(st, 'n_mim', 1 - p, row, { permA: 20, permH: 50 });
+  st = act(st, p, { type: 'attack', uid: f.uid, target: e.uid }).state;
+  assert.ok(!Object.values(st.units).some(u => u.cid === 'b_feniks' && u.owner === p));
+  assert.ok(st.players[p].hand.some(i => i.cid === 'b_feniks'));
+  assert.ok(!st.players[p].gy.some(i => i.cid === 'b_feniks'));
+});
+
+test('Druid Pioruna: active ability deals 3 damage to any unit', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3; // środkowe rzędy, nie mur
+  const d = put(st, 'b_druid_pioruna', p, row);
+  const e = put(st, 'n_mim', 1 - p, row, { permH: 50 });
+  st = act(st, p, { type: 'ability', uid: d.uid, t: { uid: e.uid } }).state;
+  assert.equal(st.units[e.uid].dmg, 3);
+});
+
+test('Szaman: turns the chosen tree into an Ent', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3; // środkowe rzędy, nie mur
+  const tree = put(st, 't_drzewo_karta', p, row);
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'b_szaman' });
+  giveMana(st, p, 5);
+  st = act(st, p, { type: 'play', h: 0, row, t: { uid: tree.uid } }).state;
+  assert.equal(st.units[tree.uid].cid, 'b_ent');
+});
+
+test('Barbarzyńca alone: shield absorbs the first counterattack', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3; // środkowe rzędy, nie mur
+  const b = put(st, 'b_barbarzynca', p, row);
+  const e = put(st, 'n_mim', 1 - p, row, { permA: -1, permH: 50 });
+  assert.equal(stats(st, b).tarcza, true);
+  st = act(st, p, { type: 'attack', uid: b.uid, target: e.uid }).state;
+  assert.equal(st.units[b.uid].dmg, 0);
+});
+
+test('Barbarzyńca: no shield when another cost-4 unit is on the battlefield', () => {
+  const st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3; // środkowe rzędy, nie mur
+  const b = put(st, 'b_barbarzynca', p, row);
+  put(st, 'b_druid', p, row);
+  assert.equal(stats(st, b).tarcza, false);
+});
+
+test('Drzewo Ognia: gives +2 attack to adjacent own units', () => {
+  const st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3; // środkowe rzędy, nie mur
+  const n = put(st, 'k_nomadzi', p, row);
+  const before = stats(st, n).atk;
+  put(st, 'b_drzewo_ognia', p, row);
+  assert.equal(stats(st, n).atk, before + 2);
 });

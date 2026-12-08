@@ -99,6 +99,9 @@
       case 'raise2': return [{ type: 'gy', max: 1, cost: 2 }];
       case 'raise6': return isUnit ? [{ type: 'gy', max: 1, cost: 6 }] : [{ type: 'row', own: true }, { type: 'gy', max: 1, cost: 6 }];
       case 'archaniol': return isUnit ? [{ type: 'gy', max: 1, cost: 5, optional: true }] : [];
+      case 'kopista': return isUnit ? [{ type: 'unit', side: 'friend', optional: true }] : [];
+      case 'szaman': return isUnit ? [{ type: 'unit', side: 'friend' }] : [];
+      case 'ludzWskrz': return isUnit ? [{ type: 'gy', max: 1, cost: 4, optional: true }] : [];
       case 'raiseMany': return [{ type: 'row', own: true }, { type: 'gy', max: 5, multi: 5, cost: 1 }];
       case 'summonRandom4': case 'summonDeck3': return [{ type: 'row', own: true }];
       case 'waterRow': case 'fireRow': case 'sztorm': return [{ type: 'row', min: 1, max: 4 }];
@@ -111,6 +114,7 @@
       case 'pullEnemy': return [{ type: 'unit', side: 'enemy' }];
       case 'plus4atk': case 'hpEot4Friend': case 'chimera': return [{ type: 'unit', side: 'friend' }];
       case 'wskres': return [{ type: 'gy', max: 2, multi: 2, cost: 1 }, { type: 'row', own: true }];
+      case 'druidPioruna': return [{ type: 'unit', side: 'any' }];
       default: return [];
     }
   }
@@ -900,43 +904,98 @@
       C.closeModal();
     }
   }
+  // Podgląd kontrataku: ta sama zasada co na serwerze (simulateCounter) – każdy kolejny dostaje
+  // tyle, ile zostało z kontrataku, aż do swojego aktualnego zdrowia.
+  function counterPreview(order, pool, hpOf) {
+    let rem = pool;
+    const res = {};
+    for (const uid of order) {
+      const hp = Math.max(0, hpOf(uid));
+      const take = Math.min(rem, hp);
+      res[uid] = take;
+      rem -= take;
+    }
+    return res;
+  }
   function showOrder() {
     const p = V.pending;
-    const list = E('div', { class: 'list' });
+    const unitStats = (uid) => { const u = unitById(uid); return u ? { atk: u.atk, hp: u.cur } : null; };
+    const hpOf = (uid) => { const s = unitStats(uid); return s ? s.hp : 0; };
     const tgt = p.target != null ? unitById(p.target) : null;
-    const targetCard = tgt ? E('div', { class: 'order-target' }, E('div', { class: 'muted small', text: 'Atakowana jednostka:' }), C.cardEl(tgt.cid, { small: true })) : null;
+
+    const head = E('div', { class: 'ord-head' },
+      E('div', { class: 'ord-title', text: 'Atak grupowy' }),
+      E('div', { class: 'ord-sub', text: 'Ustaw, kto dostaje kontratak – pierwszy w kolejności bierze go pierwszy.' }));
+
+    const targetBox = tgt
+      ? E('div', { class: 'ord-target' },
+          E('div', { class: 'ord-label', text: 'Atakowana jednostka' }),
+          C.cardEl(tgt.cid, { small: false, atk: tgt.atk, hp: tgt.cur }),
+          E('div', { class: 'ord-counter', text: `Kontratak: ${p.dmg}` }),
+          E('div', { class: 'ord-total', text: `Suma ataku: ${p.total != null ? p.total : '?'}` }))
+      : null;
+
+    // kolejka wybranych (pozycje 1..N) z przewidywanym kontratakiem
+    const queue = E('div', { class: 'ord-queue' });
+    // pula atakujących wręcz (klikanie ustala kolejność)
+    const pool = E('div', { class: 'ord-pool' });
+
     const draw = () => {
-      list.innerHTML = '';
+      const seq = [...orderPick, ...p.defenders.filter(id => !orderPick.includes(id))];
+      const preview = counterPreview(seq, p.dmg, hpOf);
+      queue.innerHTML = '';
+      queue.append(E('div', { class: 'ord-label', text: orderPick.length ? 'Kolejność kontrataku' : 'Kliknij atakujących, aby ustawić kolejność' }));
+      const slots = E('div', { class: 'ord-slots' });
+      orderPick.forEach((uid, i) => {
+        const u = unitById(uid);
+        if (!u) return;
+        const take = preview[uid] || 0;
+        const dies = take >= u.cur;
+        slots.append(E('div', { class: 'ord-slot' },
+          E('span', { class: 'ord-num', text: String(i + 1) }),
+          C.cardEl(u.cid, { small: true, atk: u.atk, hp: u.cur, onclick: () => { orderPick.splice(i, 1); draw(); } }),
+          E('span', { class: 'ord-hit' + (dies ? ' dies' : ''), text: take ? (dies ? `−${take} · ginie` : `−${take}`) : 'bez kontrataku' })));
+      });
+      queue.append(slots);
+      pool.innerHTML = '';
+      pool.append(E('div', { class: 'ord-label', text: 'Atakujący wręcz' }));
+      const grid = E('div', { class: 'ord-grid' });
       for (const uid of p.defenders) {
         const u = unitById(uid);
         if (!u) continue;
         const pos = orderPick.indexOf(uid);
-        list.append(C.cardEl(u.cid, { small: true, sel: pos >= 0, count: pos >= 0 ? pos + 1 : null, onclick: () => {
-          if (pos >= 0) orderPick.splice(pos, 1); else orderPick.push(uid);
-          draw();
-        } }));
+        grid.append(E('div', { class: 'ord-cell' + (pos >= 0 ? ' picked' : '') },
+          C.cardEl(u.cid, { small: true, sel: pos >= 0, atk: u.atk, hp: u.cur, count: null, onclick: () => {
+            if (pos >= 0) orderPick.splice(pos, 1); else orderPick.push(uid);
+            draw();
+          } })));
       }
+      pool.append(grid);
     };
+    orderPick = orderPick || [];
     draw();
-    C.openModal(E('div', {},
-      E('h3', { text: 'Atak grupowy – ustaw kolejność kontrataku' }),
-      targetCard,
-      E('p', { class: 'muted', text: `Kontratak celu: ${p.dmg}. Kliknij atakujących wręcz w kolejności: pierwszy dostaje kontratak, nadmiar idzie na następnego.` }),
-      list,
-      (p.info && p.info.length) ? E('div', { class: 'order-info' },
-        E('div', { class: 'muted small', text: 'Dystansowe – bez kontrataku, tylko dokładają do sumy:' }),
-        E('div', { class: 'list' }, ...p.info.map(uid => { const u = unitById(uid); return u ? C.cardEl(u.cid, { small: true }) : null; }))) : null,
-      E('p', { class: 'muted small', text: `Suma obrażeń atakujących w cel: ${p.total != null ? p.total : '?'}` }),
-      E('div', { class: 'row' },
-        E('button', { class: 'primary', text: 'Potwierdź kolejność', onclick: () => {
-          const rest = p.defenders.filter(id => !orderPick.includes(id));
-          const order = [...orderPick, ...rest];
-          orderOpen = false;
-          orderPick = null;
-          C.closeModal();
-          send({ type: 'order', order });
-        } }),
-        E('button', { text: 'Wyczyść', onclick: () => { orderPick = []; draw(); } }))));
+
+    const info = (p.info && p.info.length) ? E('div', { class: 'ord-info' },
+      E('div', { class: 'ord-label', text: 'Dystansowe – bez kontrataku, tylko dokładają do sumy' }),
+      E('div', { class: 'ord-grid' }, ...p.info.map(uid => { const u = unitById(uid); return u ? C.cardEl(u.cid, { small: true, atk: u.atk, hp: u.cur }) : null; }))) : null;
+
+    const buttons = E('div', { class: 'ord-actions' },
+      E('button', { text: 'Wyczyść', onclick: () => { orderPick = []; draw(); } }),
+      E('button', { class: 'primary', text: 'Potwierdź kolejność', onclick: () => {
+        const rest = p.defenders.filter(id => !orderPick.includes(id));
+        const order = [...orderPick, ...rest];
+        orderOpen = false;
+        orderPick = null;
+        C.closeModal();
+        send({ type: 'order', order });
+      } }));
+
+    C.openModal(E('div', { class: 'order-box' },
+      head,
+      E('div', { class: 'ord-main' },
+        targetBox,
+        E('div', { class: 'ord-right' }, queue, pool, info)),
+      buttons));
   }
 
   // ---------- efekty: animacje i liczby obrażeń ----------

@@ -80,7 +80,7 @@
     "id": "n_dzin",
     "name": "Dżin",
     "type": "unit",
-    "faction": "elf",
+    "faction": "barb",
     "cost": 1,
     "atk": 0,
     "hp": 1,
@@ -174,7 +174,7 @@
     "id": "n_wkurzator",
     "name": "Wkurzator",
     "type": "unit",
-    "faction": "elf",
+    "faction": "barb",
     "cost": 2,
     "atk": 2,
     "hp": 2,
@@ -207,7 +207,7 @@
     "id": "n_mag1hp",
     "name": "Mag Życia",
     "type": "unit",
-    "faction": "elf",
+    "faction": "barb",
     "cost": 3,
     "atk": 2,
     "hp": 1,
@@ -421,20 +421,6 @@
     "fx": "mill2",
     "trig": "play",
     "text": "Położenie: odrzuć 2 karty z wierzchu talii przeciwnika."
-  },
-  {
-    "id": "h_straz",
-    "name": "Straż",
-    "type": "unit",
-    "faction": "human",
-    "cost": 2,
-    "atk": 2,
-    "hp": 2,
-    "rarity": 1,
-    "tags": [],
-    "fx": "straz",
-    "trig": "passive",
-    "text": "Gdy jednocześnie na polu bitwy znajdują się 3 takie jednostki, otrzymuje +2/2."
   },
   {
     "id": "h_kusznik",
@@ -876,20 +862,6 @@
     "fx": "asasyn",
     "trig": "passive",
     "text": "Otrzymuje +1/1, gdy jest na startowych rzędach przeciwnika."
-  },
-  {
-    "id": "d_krasnal2",
-    "name": "Krasnal Obrońca",
-    "type": "unit",
-    "faction": "dwarf",
-    "cost": 2,
-    "atk": 1,
-    "hp": 1,
-    "rarity": 1,
-    "tags": [],
-    "fx": "krasnalDef",
-    "trig": "passive",
-    "text": "Otrzymuje +4/4, gdy stoi na rzędzie obrony."
   },
   {
     "id": "d_skala",
@@ -1957,5 +1929,512 @@
     "trig": "play",
     "hidden": true,
     "text": "Położenie: cofnij wybraną jednostkę do ręki o koszcie nie większym niż 5."
+  },
+  {
+    "id": "b_wilk",
+    "name": "Wilk",
+    "type": "unit",
+    "faction": "barb",
+    "cost": 2,
+    "atk": 2,
+    "hp": 2,
+    "rarity": 1,
+    "tags": [
+      "Zwierzę"
+    ],
+    "fx": "wilk",
+    "trig": "passive",
+    "text": "+1 ataku za każdego innego twojego wilka na polu bitwy."
+  },
+  {
+    "id": "k_przewodnik",
+    "name": "Pustynny Przewodnik",
+    "type": "unit",
+    "faction": "nomad",
+    "cost": 2,
+    "atk": 2,
+    "hp": 2,
+    "rarity": 1,
+    "tags": [],
+    "moveAny": false,
+    "fx": "przewodnik",
+    "trig": "passive",
+    "text": "Jeżeli masz na polu 3 Nomadów, otrzymuje +2/+2."
+  },
+  {
+    "id": "k_kupiec",
+    "name": "Kupiec Zaklęć",
+    "type": "unit",
+    "faction": "nomad",
+    "cost": 1,
+    "atk": 1,
+    "hp": 1,
+    "rarity": 1,
+    "tags": [],
+    "fx": "kupiecZaklec",
+    "trig": "play",
+    "text": "Położenie: dodaj do ręki losowe zaklęcie."
+  },
+  {
+    "id": "n_kopista",
+    "name": "Kopista",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 3,
+    "atk": 3,
+    "hp": 3,
+    "rarity": 1,
+    "tags": [],
+    "fx": "kopista",
+    "trig": "play",
+    "text": "Położenie: skopiuj statystyki wybranej przyjaznej jednostki."
+  },
+  {
+    "id": "n_aniol_mocy",
+    "name": "Anioł Mocy",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 6,
+    "atk": 4,
+    "hp": 6,
+    "rarity": 3,
+    "tags": [
+      "Anioł"
+    ],
+    "fx": "mocAniola",
+    "trig": "passive",
+    "text": "Moc zaklęć +4."
+  },
+  {
+    "id": "n_mim",
+    "name": "Mim",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 3,
+    "atk": 4,
+    "hp": 5,
+    "rarity": 1,
+    "tags": [],
+    "fx": "mim",
+    "trig": "passive",
+    "text": "Tchórz: nie może atakować.",
+    "tchorz": true
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [
+      "Token",
+      "Drzewo"
+    ],
+    "trig": "death",
+    "id": "t_drzewo_karta",
+    "name": "Drzewo",
+    "faction": "barb",
+    "cost": 0,
+    "atk": 0,
+    "hp": 1,
+    "hidden": true,
+    "tchorz": true,
+    "fx": "weteranDraw1",
+    "text": "Tchórz. Weteran: dobierz kartę."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [
+      "Token",
+      "Drzewo"
+    ],
+    "trig": "death",
+    "id": "t_drzewo_mana",
+    "name": "Drzewo",
+    "faction": "barb",
+    "cost": 0,
+    "atk": 0,
+    "hp": 1,
+    "hidden": true,
+    "tchorz": true,
+    "fx": "weteranMana1",
+    "text": "Tchórz. Weteran: zyskaj 1 manę."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [
+      "Token",
+      "Drzewo"
+    ],
+    "trig": "death",
+    "id": "t_drzewo_wzmoc",
+    "name": "Drzewo",
+    "faction": "barb",
+    "cost": 0,
+    "atk": 0,
+    "hp": 1,
+    "hidden": true,
+    "tchorz": true,
+    "fx": "weteranBuff11",
+    "text": "Tchórz. Weteran: daj +1/+1 losowej jednostce."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [
+      "Token"
+    ],
+    "trig": "passive",
+    "id": "t_drzwi",
+    "name": "Drzwi",
+    "faction": "barb",
+    "cost": 0,
+    "atk": 0,
+    "hp": 3,
+    "hidden": true,
+    "text": "Żeton. Bez specjalnego efektu."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [
+      "Token"
+    ],
+    "trig": "play",
+    "id": "b_nasienie",
+    "name": "Nasienie",
+    "faction": "barb",
+    "cost": 0,
+    "atk": 0,
+    "hp": 1,
+    "hidden": true,
+    "fx": "nasienie",
+    "text": "Położenie: zasadź losowe drzewo."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [
+      "Szkielet"
+    ],
+    "trig": "passive",
+    "id": "c_szkielet",
+    "name": "Szkielet",
+    "faction": "necro",
+    "cost": 1,
+    "atk": 1,
+    "hp": 1,
+    "hidden": true,
+    "text": "Szkielet."
+  },
+  {
+    "id": "b_pulapka",
+    "name": "Pułapka",
+    "type": "spell",
+    "faction": "neutral",
+    "school": "earth",
+    "cost": 1,
+    "rarity": 1,
+    "hidden": true,
+    "fx": "dmgUnit2",
+    "trig": "spell",
+    "text": "Zadaj 2 obrażenia wybranej jednostce."
+  },
+  {
+    "type": "unit",
+    "rarity": 2,
+    "tags": [
+      "Barbarzyńca"
+    ],
+    "trig": "passive",
+    "id": "b_barbarzynca",
+    "name": "Barbarzyńca",
+    "faction": "barb",
+    "cost": 4,
+    "atk": 4,
+    "hp": 4,
+    "fx": "barbLone",
+    "text": "Jeżeli na polu nie ma innych jednostek za 4, ma tarczę (blokuje jedno uderzenie, odnawia się co rundę), kradzież życia i nieograniczony ruch."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [],
+    "trig": "play",
+    "id": "b_traper",
+    "name": "Traper",
+    "faction": "barb",
+    "cost": 2,
+    "atk": 2,
+    "hp": 1,
+    "fx": "traper",
+    "text": "Położenie: przetasuj 2 pułapki do talii (zadają 2 obrażenia)."
+  },
+  {
+    "type": "unit",
+    "rarity": 2,
+    "tags": [
+      "Ptak"
+    ],
+    "trig": "passive",
+    "id": "b_feniks",
+    "name": "Feniks",
+    "faction": "barb",
+    "cost": 7,
+    "atk": 5,
+    "hp": 6,
+    "fx": "feniks",
+    "text": "Weteran: po śmierci wraca na rękę."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [],
+    "trig": "death",
+    "id": "b_druid",
+    "name": "Druid",
+    "faction": "barb",
+    "cost": 4,
+    "atk": 3,
+    "hp": 3,
+    "fx": "druidZwierze",
+    "text": "Weteran: przywołaj losowe zwierzę (koszt do 3)."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [],
+    "trig": "play",
+    "id": "b_ogrodnik",
+    "name": "Ogrodnik",
+    "faction": "barb",
+    "cost": 1,
+    "atk": 1,
+    "hp": 1,
+    "fx": "ogrodnik",
+    "text": "Położenie: przyzwij Drzwi (0/3)."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [],
+    "trig": "passive",
+    "id": "b_zwiadowca",
+    "name": "Zwiadowca",
+    "faction": "barb",
+    "cost": 2,
+    "atk": 1,
+    "hp": 1,
+    "ranged": true,
+    "fx": "zwiadowca",
+    "text": "Atak z dystansu. +1 ataku za każde Drzewo w jego rzędzie."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [],
+    "trig": "passive",
+    "id": "b_druid_gaju",
+    "name": "Druid Gaju",
+    "faction": "barb",
+    "cost": 4,
+    "atk": 2,
+    "hp": 3,
+    "fx": "druidGaju",
+    "text": "Twoje Drzewa mają +1/+1."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [],
+    "trig": "passive",
+    "id": "b_tancerz",
+    "name": "Tancerz Ostrzy",
+    "faction": "barb",
+    "cost": 3,
+    "atk": 2,
+    "hp": 2,
+    "fx": "tancerz",
+    "text": "Może atakować dwa razy w turze."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [
+      "Drzewo"
+    ],
+    "trig": "passive",
+    "id": "b_drzewo_wiedzy",
+    "name": "Drzewo Wiedzy",
+    "faction": "barb",
+    "cost": 2,
+    "atk": 0,
+    "hp": 3,
+    "tchorz": true,
+    "fx": "drzewoWiedzy",
+    "text": "Tchórz. Moc zaklęć +2."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [
+      "Drzewo"
+    ],
+    "trig": "passive",
+    "id": "b_drzewo_ognia",
+    "name": "Drzewo Ognia",
+    "faction": "barb",
+    "cost": 2,
+    "atk": 0,
+    "hp": 2,
+    "fx": "drzewoOgnia",
+    "text": "Sąsiednie jednostki w rzędzie dostają +2 ataku."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [],
+    "trig": "active",
+    "id": "b_druid_pioruna",
+    "name": "Druid Pioruna",
+    "faction": "barb",
+    "cost": 5,
+    "atk": 3,
+    "hp": 4,
+    "act": true,
+    "fx": "druidPioruna",
+    "text": "Moc specjalna: zadaj 3 obrażenia dowolnej jednostce."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [],
+    "trig": "play",
+    "id": "b_ognik",
+    "name": "Ognik Wiatru",
+    "faction": "barb",
+    "cost": 3,
+    "atk": 2,
+    "hp": 2,
+    "fx": "ognikWiatru",
+    "text": "Położenie: obaj gracze dobierają 2 karty."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [
+      "Drzewo"
+    ],
+    "trig": "passive",
+    "id": "b_drzewiec",
+    "name": "Drzewiec",
+    "faction": "barb",
+    "cost": 6,
+    "atk": 4,
+    "hp": 8,
+    "text": "Drzewo."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [
+      "Drzewo"
+    ],
+    "trig": "passive",
+    "id": "b_ent",
+    "name": "Ent",
+    "faction": "barb",
+    "cost": 4,
+    "atk": 3,
+    "hp": 5,
+    "text": "Drzewo."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [],
+    "trig": "play",
+    "id": "b_szaman",
+    "name": "Szaman",
+    "faction": "barb",
+    "cost": 4,
+    "atk": 2,
+    "hp": 3,
+    "fx": "szaman",
+    "text": "Położenie: przemień wybrane Drzewo w Enta."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [],
+    "trig": "play",
+    "id": "b_nasiennik",
+    "name": "Nasiennik",
+    "faction": "barb",
+    "cost": 3,
+    "atk": 1,
+    "hp": 3,
+    "fx": "nasiennik",
+    "text": "Położenie: wetnij do talii 2 nasiona (po dobraniu zasadzisz drzewo)."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [
+      "Zwierzę"
+    ],
+    "trig": "passive",
+    "id": "b_niedzwiedz",
+    "name": "Niedźwiedź",
+    "faction": "barb",
+    "cost": 3,
+    "atk": 3,
+    "hp": 3,
+    "text": "Zwierzę."
+  },
+  {
+    "type": "unit",
+    "rarity": 3,
+    "tags": [
+      "Krasnolud"
+    ],
+    "trig": "passive",
+    "id": "d_kransolu",
+    "name": "Kransolu",
+    "faction": "dwarf",
+    "cost": 2,
+    "atk": 1,
+    "hp": 1,
+    "fx": "kransoluDef",
+    "text": "Na rzędzie obrony dostaje +5/+5."
+  },
+  {
+    "type": "unit",
+    "rarity": 1,
+    "tags": [],
+    "trig": "play",
+    "id": "h_ludz",
+    "name": "Ludź",
+    "faction": "human",
+    "cost": 4,
+    "atk": 1,
+    "hp": 4,
+    "fx": "ludzWskrz",
+    "text": "Położenie: wskrześ jednostkę za 4 lub mniej (jej efekt położenia się nie aktywuje)."
+  },
+  {
+    "type": "unit",
+    "rarity": 3,
+    "tags": [
+      "Nekromanta"
+    ],
+    "trig": "passive",
+    "id": "n_nekro",
+    "name": "Nekrolord",
+    "faction": "necro",
+    "cost": 3,
+    "atk": 2,
+    "hp": 2,
+    "fx": "nekroSzkielet",
+    "text": "Gdy zagrywasz Szkieleta, dodaj do ręki kolejnego Szkieleta."
   }
 ]

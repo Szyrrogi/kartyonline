@@ -50,6 +50,7 @@ function friendUnit(st, seat, uid) { const u = anyUnit(st, uid); if (u.owner !==
 function checkAct(u) {
   if (u.sick) fail('Jednostka zagrana w tej turze może działać dopiero w następnej');
   if (u.used) fail('Ta jednostka już działała w tej turze');
+  if (DB[u.cid].tchorz) fail('Tchórz nie może atakować');
 }
 function log(st, text) { st.log.push(text); if (st.log.length > 300) st.log.shift(); }
 function addWeather(st, r, kind) { if (!st.weather[r].includes(kind)) st.weather[r].push(kind); }
@@ -188,17 +189,27 @@ function stats(st, u) {
   const res = {
     ranged: !!c.ranged, range: 1, moveAny: !!c.moveAny, multi: c.multi || 1,
     immuneRanged: false, rycerz: false, kontratak: false, skoczek: c.fx === 'skoczek',
+    lifesteal: false, tarcza: false,
   };
   if (baseHp === 1 && all.some(x => x.owner === seat && DB[x.cid].fx === 'mag1hp')) baseHp = 4;
 
   const count = (pred) => all.filter(x => x.uid !== u.uid && pred(x)).length;
+  if ((c.tags || []).includes('Drzewo') && all.some(x => x.owner === seat && DB[x.cid].fx === 'druidGaju')) { bonA += 1; bonH += 1; }
+  { // Drzewo Ognia daje +2 ataku sąsiadom w rzędzie
+    const rowArr = st.rows[row].units;
+    const idx = rowArr.indexOf(u.uid);
+    if (idx >= 0 && [idx - 1, idx + 1].some(j => { const v = st.units[rowArr[j]]; return !!v && v.owner === seat && v.cid === 'b_drzewo_ognia'; })) bonA += 2;
+  }
   switch (c.fx) {
+    case 'zwiadowca': bonA += all.filter(x => x.owner === seat && x.row === row && (DB[x.cid].tags || []).includes('Drzewo')).length; break;
+    case 'kransoluDef': if (ROW_TYPES[row] === 'def') { bonA += 5; bonH += 5; } break;
+    case 'barbLone': if (!all.some(x => x.uid !== u.uid && DB[x.cid].cost === 4)) { res.moveAny = true; res.lifesteal = true; res.tarcza = true; } break;
     case 'nomadzi': { const n = count(x => DB[x.cid].faction === 'nomad'); bonA += 2 * n; bonH += 2 * n; break; }
     case 'sokol': { const n = count(x => x.cid === u.cid); bonA += 2 * n; break; }
-    case 'straz': { if (all.filter(x => x.cid === u.cid).length >= 3) { bonA += 2; bonH += 2; } break; }
+    case 'wilk': { bonA += count(x => x.owner === seat && x.cid === u.cid); break; } // +1 za każdego innego własnego wilka
+    case 'przewodnik': if (all.filter(x => x.owner === seat && DB[x.cid].faction === 'nomad').length >= 3) { bonA += 2; bonH += 2; } break;
     case 'krasnalHome': if (HOME_ROWS[seat].includes(row)) { bonA += 1; bonH += 1; } break;
     case 'asasyn': if (HOME_ROWS[1 - seat].includes(row)) { bonA += 1; bonH += 1; } break;
-    case 'krasnalDef': if (ROW_TYPES[row] === 'def') { bonA += 4; bonH += 4; } break;
     case 'wsparcie': if (ROW_TYPES[row] === 'sup') res.ranged = true; break;
     case 'wampirPusty': if (st.players[seat].hand.length === 0) { bonA += 2; bonH += 2; } break;
     case 'smok': if (st.active !== seat) bonA += 2; break;
@@ -254,6 +265,7 @@ function dealDamage(st, uid, n, opts, ev) {
   }
   if (u.shield) { u.shield = false; if (ev) ev.push({ k: 'shield', uid }); return 0; }
   const s = stats(st, u);
+  if (s.tarcza && !u.tarczaUsed) { u.tarczaUsed = true; if (ev) ev.push({ k: 'shield', uid }); return 0; }
   if (opts.ranged && s.immuneRanged) return 0;
   let d = n;
   if (opts.ranged && s.rycerz) d = Math.max(0, d - 1);
@@ -273,13 +285,27 @@ function removeDead(st, ev) {
 }
 function removeDeadOnce(st, ev, dead) {
   for (const u of dead) {
+    const row = u.row;
+    const def = DB[u.cid];
+    const owner = st.players[u.owner];
     deleteUnit(st, u);
-    st.players[u.owner].gy.push({ iid: u.iid, cid: u.cid });
+    const inst = { iid: u.iid, cid: u.cid };
+    if (def.fx === 'feniks') owner.hand.push(inst);                 // Feniks wraca na rękę
+    else if (!(def.tags || []).includes('Token')) owner.gy.push(inst); // żetony nie trafiają na cmentarz
     if (ev) ev.push({ k: 'die', uid: u.uid, cid: u.cid, seat: u.owner });
-    log(st, `Ginie: ${DB[u.cid].name}`);
-    const fx = DB[u.cid].fx;
+    log(st, `Ginie: ${def.name}`);
+    const fx = def.fx;
     if (fx === 'weteranDraw1') drawCards(st, u.owner, 1, ev);
     if (fx === 'weteranDmg2') { st.deathQueue = st.deathQueue || []; st.deathQueue.push({ seat: u.owner, dmg: 2 }); }
+    if (fx === 'weteranMana1') owner.mana += 1;
+    if (fx === 'weteranBuff11') {
+      const own = allUnits(st).filter(x => x.owner === u.owner && !isTower(x));
+      if (own.length) { const v = own[Math.floor(rand(st) * own.length)]; v.permA += 1; v.permH += 1; }
+    }
+    if (fx === 'druidZwierze') {
+      const pool = Object.values(DB).filter(c => c.type === 'unit' && CARD_OK(c) && (c.tags || []).includes('Zwierzę') && c.cost <= 3);
+      if (pool.length) summonAt(st, u.owner, mkInst(st, pool[Math.floor(rand(st) * pool.length)].id), row, ev, false);
+    }
   }
 }
 // Jeśli nie ma oczekującej decyzji, właściciel zmarłego Weterana wybiera cel.
@@ -372,6 +398,7 @@ function beginTurn(st, ev) {
   for (const u of unitsOf(st, s)) {
     u.sick = false;
     u.used = false;
+    u.drugiCios = false;
     u.moves = 0;
     u.moveAllow = 0;
     u.movedDist = 0;
@@ -397,7 +424,7 @@ function beginTurn(st, ev) {
 }
 
 function endTurn(st, seat, ev) {
-  for (const u of allUnits(st)) { u.eotA = 0; u.eotH = 0; u.doubleDmg = false; u.dmg = 0; } // regeneracja na końcu tury (jak w MtG)
+  for (const u of allUnits(st)) { u.eotA = 0; u.eotH = 0; u.doubleDmg = false; u.dmg = 0; u.tarczaUsed = false; } // regeneracja na końcu tury (jak w MtG)
   for (const u of unitsOf(st, seat)) if (DB[u.cid].fx === 'energomanta' && st.units[u.uid]) castTowerRandom(st, seat, ev);
   for (const u of unitsOf(st, seat)) {
     if (DB[u.cid].ruch && !u.sick && u.moves === 0) { u.dmg = 99999; log(st, `${DB[u.cid].name} nie ruszyła się i ginie`); }
@@ -465,6 +492,8 @@ function play(st, seat, a, ev) {
       const times = taktykOn(st, seat) ? 2 : 1;
       for (let i = 0; i < times; i++) runFx(st, seat, def.fx, { t, uid: u.uid }, ev);
     }
+    // Nekrolord: każdy zagrany Szkielet dodaje kolejnego do ręki
+    if ((def.tags || []).includes('Szkielet') && allUnits(st).some(x => x.owner === seat && DB[x.cid].fx === 'nekroSzkielet')) p.hand.push(mkInst(st, 'c_szkielet'));
   } else {
     log(st, `${p.name} używa zaklęcia ${def.name}`);
     if (ev) ev.push({ k: 'spell', cid: inst.cid, seat });
@@ -546,7 +575,12 @@ function refillTower(st, seat) {
   if (p.hand.length < HAND_MAX) p.hand.push(inst); else p.gy.push(inst);
 }
 // Moc zaklęć: każdy Poszukiwacz kul rzucającego zwiększa liczby w zaklęciach o 1.
-function spellPower(st, seat) { return allUnits(st).filter(u => u.owner === seat && DB[u.cid].fx === 'poszukiwacz').length; }
+function spellPower(st, seat) {
+  const all = allUnits(st).filter(u => u.owner === seat);
+  return all.filter(u => DB[u.cid].fx === 'poszukiwacz').length
+    + 4 * all.filter(u => DB[u.cid].fx === 'mocAniola').length
+    + 2 * all.filter(u => DB[u.cid].fx === 'drzewoWiedzy').length;
+}
 // Zagłada (Kapłan): poziom rośnie przy każdym rzuceniu; k ciosów po k obrażeń w losowe jednostki wroga.
 function zaglada(st, seat, ev) {
   const o = st.players[1 - seat];
@@ -773,6 +807,43 @@ function runFx(st, seat, fx, ctx, ev) {
       break;
     }
     case 'monetaZiom': p.mana += 1; break;
+    case 'kupiecZaklec': { // losowe zaklęcie (bez ukrytych) do ręki
+      const pool = Object.values(DB).filter(c => c.type === 'spell' && CARD_OK(c));
+      if (pool.length) p.hand.push(mkInst(st, pool[Math.floor(rand(st) * pool.length)].id));
+      break;
+    }
+    case 'kopista': { // kopiuje atak i zdrowie wybranej przyjaznej jednostki
+      if (t.uid == null) break;
+      const me = st.units[ctx.uid];
+      const tg = friendUnit(st, seat, t.uid);
+      const ts = stats(st, tg), ms = stats(st, me);
+      me.permA += ts.atk - ms.atk;
+      me.permH += ts.hp - ms.hp;
+      break;
+    }
+    case 'traper': p.deck.push(mkInst(st, 'b_pulapka'), mkInst(st, 'b_pulapka')); shuffle(st, p.deck); break;
+    case 'nasiennik': p.deck.push(mkInst(st, 'b_nasienie'), mkInst(st, 'b_nasienie')); shuffle(st, p.deck); break;
+    case 'ognikWiatru': drawCards(st, seat, 2, ev); drawCards(st, 1 - seat, 2, ev); break;
+    case 'ogrodnik': summonAt(st, seat, mkInst(st, 't_drzwi'), srcRow(st, ctx), ev, false); break;
+    case 'nasienie': { // zasadzone nasienie staje się losowym drzewem
+      const u = ctx.uid != null ? st.units[ctx.uid] : null;
+      if (u) { const T = ['t_drzewo_karta', 't_drzewo_mana', 't_drzewo_wzmoc']; u.cid = T[Math.floor(rand(st) * T.length)]; }
+      break;
+    }
+    case 'szaman': { // przemienia wybrane Drzewo w Enta
+      if (t.uid == null) break;
+      const tg = friendUnit(st, seat, t.uid);
+      if (!(DB[tg.cid].tags || []).includes('Drzewo')) fail('Wybierz Drzewo');
+      tg.cid = 'b_ent';
+      break;
+    }
+    case 'ludzWskrz': { // wskrzeszenie za 4 lub mniej; efekt położenia wskrzeszonej jednostki się nie aktywuje
+      if (t.gy == null) break;
+      const row = st.units[ctx.uid].row;
+      const [inst] = takeFromGy(st, seat, [t.gy], c => c.cost <= 4, 1);
+      summonAt(st, seat, inst, row, ev, true);
+      break;
+    }
     case 'archaniol': { // skrzeszenie przy wystawieniu (opcjonalne); rząd = rząd Archanioła
       if (t.gy == null) break;
       const row = t.row != null ? t.row : st.units[ctx.uid].row;
@@ -850,7 +921,8 @@ function attack(st, seat, uid, target, ev) {
   if (ev) ev.push({ k: 'attack', from: a.uid, to: t.uid, ranged: sa.ranged });
   // Walka jest jednoczesna (jak w Hearthstone): kontratak przychodzi nawet wtedy, gdy cel ginie od ciosu.
   const alive = stats(st, t).cur > 0; // cel żył na początku wymiany
-  dealDamage(st, t.uid, sa.atk, { ranged: sa.ranged }, ev);
+  const dealt = dealDamage(st, t.uid, sa.atk, { ranged: sa.ranged }, ev);
+  if (sa.lifesteal && dealt > 0) a.dmg = Math.max(0, a.dmg - dealt); // kradzież życia
   if (stats(st, t).cur <= 0 && DB[a.cid].fx === 'pozeracz') { a.permA += 1; a.permH += 1; }
   log(st, `${DB[a.cid].name} atakuje ${DB[t.cid].name} (${sa.atk})`);
   const st2 = stats(st, t);
@@ -863,7 +935,8 @@ function attack(st, seat, uid, target, ev) {
     dealDamage(st, a.uid, st2.atk, { ranged: st2.ranged }, ev);
     if (stats(st, a).cur <= 0 && DB[t.cid].fx === 'pozeracz') { t.permA += 1; t.permH += 1; }
   }
-  a.used = true;
+  // Tancerz Ostrzy: drugi cios w tej samej turze
+  if (DB[a.cid].fx === 'tancerz' && !a.drugiCios) a.drugiCios = true; else a.used = true;
 }
 
 // Atak grupowy: obrońca wybiera kolejność, a obrażenia idą w tej kolejności z przelewem nadmiaru.
@@ -980,6 +1053,7 @@ function ability(st, seat, uid, t, ev) {
     case 'hpEot4Friend': runFx(st, seat, 'hpEot4Friend', { t }, ev); break;
     case 'archaniol': runFx(st, seat, 'archaniol', { t }, ev); break;
     case 'wskres': runFx(st, seat, 'wskres', { t }, ev); break;
+    case 'druidPioruna': { const tg = damageTarget(st, seat, t.uid); dealDamage(st, tg.uid, 3, {}, ev); break; }
     default: fail('Nieobsługiwana zdolność');
   }
   u.used = true;

@@ -130,7 +130,7 @@
       el('div', { class: 'kind', text: kind }),
       opts.small ? null : el('div', { class: 'text fit' }, el('span', {}, rich(c.text))),
       c.type === 'unit'
-        ? el('div', { class: 'stats' }, el('span', { class: 'atk', text: String(c.atk) }), el('span', { class: 'hp', text: String(c.hp) }))
+        ? el('div', { class: 'stats' }, el('span', { class: 'atk', text: String(opts.atk != null ? opts.atk : c.atk) }), el('span', { class: 'hp', text: String(opts.hp != null ? opts.hp : c.hp) }))
         : null,
     );
     node.dataset.cid = c.id;
@@ -576,7 +576,7 @@
     renderDecks();
   }
   // Kreator: frakcja i szkoła jako ikony, potem przycisk "Stwórz talię".
-  const FACTION_ICONS = { nomad: '🐪', human: '🛡️', necro: '💀', dwarf: '⛏️', elf: '🌿' };
+  const FACTION_ICONS = { nomad: '🐪', human: '🛡️', necro: '💀', dwarf: '⛏️', barb: '🪓' };
   const SCHOOL_ICONS = { water: '💧', earth: '🪨', fire: '🔥', air: '🌪️' };
   function startCreate() {
     if (!isAccount()) return toast('Talie tworzy się na koncie – załóż je na ekranie logowania');
