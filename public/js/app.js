@@ -59,13 +59,18 @@
 
   // Słowa kluczowe w opisie karty pogrubiamy (najdłuższe najpierw, żeby "Nieograniczony ruch" nie rozpadło się na części).
   const KEYWORDS = ['Nieograniczony ruch', 'Odporny na ataki z dystansu', 'Kontratak strzelecki', 'Atak z dystansu', 'Ataki dystansowe', 'Atak dystansowy',
-    'Ruchliwość', 'Weteran', 'Położenie', 'Moc specjalna', 'Pasywna', 'Przeładowanie', 'Zasięg', 'Ochrona', 'Ataki z dystansu'];
+    'Ruchliwość', 'Tchórz', 'Weteran', 'Położenie', 'Moc specjalna', 'Pasywna', 'Przeładowanie', 'Zasięg', 'Ochrona', 'Ataki z dystansu'];
   const KW_RE = new RegExp('(' + KEYWORDS.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g');
   function rich(text) {
     const frag = document.createDocumentFragment();
+    // Liczby zmieniane mocą zaklęć (przed „(+moc zaklęć)”) pogrubiamy na złoto.
     String(text || '').split(KW_RE).forEach((part, i) => {
       if (!part) return;
-      frag.append(i % 2 === 1 ? el('b', { class: 'kw', text: part }) : document.createTextNode(part));
+      if (i % 2 === 1) { frag.append(el('b', { class: 'kw', text: part })); return; }
+      part.split(/(\d+)(?=[^.]*\(\+moc zaklęć\))/).forEach((seg, j) => {
+        if (!seg) return;
+        frag.append(j % 2 === 1 ? el('b', { class: 'pw-num', text: seg }) : document.createTextNode(seg));
+      });
     });
     return frag;
   }
@@ -80,6 +85,7 @@
     'Atak dystansowy': 'Atak z dystansu: sięga o jeden rząd dalej i nie dostaje kontrataku.',
     'Kontratak strzelecki': 'Gdy zostanie zaatakowana, odpowiada strzałem nawet na atak z dystansu.',
     'Odporny na ataki z dystansu': 'Nie można jej zranić atakiem z dystansu.',
+    'Tchórz': 'Gdy jest sama w rzędzie albo tylko z innymi Tchórzami, cofa się o jeden rząd w stronę Twojego muru (jeśli może). Sprawdzane po każdej akcji. Nie może atakować.',
     'Weteran': 'Efekt uruchamia się po śmierci tej jednostki.',
     'Położenie': 'Efekt uruchamia się, gdy jednostka zostaje wystawiona na pole bitwy.',
     'Moc specjalna': 'Aktywna zdolność: uruchamiasz ją kulą przy jednostce, zużywa jej akcję w turze.',

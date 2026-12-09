@@ -1932,3 +1932,53 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 /* uderzenie: HP zmienia się z pulsem */
 .bu.hp-pop { animation: hpPop .6s ease-out; }
 @keyframes hpPop { 0% { transform: scale(1); } 35% { transform: scale(1.12); filter: brightness(1.8); } 100% { transform: scale(1); } }
+
+/* pasek „10 sekund” (v4): wjeżdża z połyskiem, odlicza i opada */
+#screen-game #turn-warn { left: 0; top: 0; right: 0; bottom: 0; width: auto; height: auto; transform: none; display: flex; align-items: center; justify-content: center; animation: none; }
+#screen-game #turn-warn.out { opacity: 0; transition: opacity .45s ease; }
+#turn-warn .tw-panel { position: relative; width: min(62vw, 640px); padding: 14px 22px 16px; border-radius: 14px; text-align: center;
+  background: linear-gradient(180deg, rgba(22, 13, 6, .94), rgba(10, 6, 3, .92)); border: 1px solid #c9a24a;
+  box-shadow: 0 0 0 1px #0008, 0 0 36px rgba(255, 170, 60, .35), inset 0 0 22px rgba(255, 200, 120, .08);
+  animation: twSlide .55s cubic-bezier(.2, .9, .25, 1.1) both, twGlow 1.2s ease-in-out .55s infinite alternate; }
+#turn-warn .tw-num { font: 800 64px/1 Georgia, serif; color: #ffd27a; text-shadow: 0 0 18px #ff8a3d; }
+#turn-warn .tw-txt { letter-spacing: .2em; text-transform: uppercase; font-size: 13px; color: #f3e6c8; margin-top: 4px; }
+#turn-warn .tw-bar { margin-top: 12px; height: 10px; border-radius: 6px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+#turn-warn .tw-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff5a2a, #ffb347, #ffe08a); box-shadow: 0 0 12px #ffb347; transform-origin: left; animation: twBar 10s linear forwards; }
+@keyframes twBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes twSlide { 0% { opacity: 0; transform: translateX(-120%) skewX(-12deg); } 60% { opacity: 1; transform: translateX(6%) skewX(0); } 100% { opacity: 1; transform: none; } }
+@keyframes twGlow { from { box-shadow: 0 0 0 1px #0008, 0 0 24px rgba(255, 170, 60, .25); } to { box-shadow: 0 0 0 1px #0008, 0 0 46px rgba(255, 170, 60, .55); } }
+
+/* rewers talii (v5): ozdobna ramka i emblemat na wierzchniej karcie */
+#screen-game .deck-pile .dp-stack i {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 210, 122, .10), transparent 60%),
+    repeating-linear-gradient(45deg, #2a1a0c 0 5px, #1d1108 5px 10px);
+  border: 1px solid #b08a3e; box-shadow: 0 2px 0 #140c05, inset 0 0 0 3px #1d1108, inset 0 0 0 4px rgba(214, 170, 90, .45);
+}
+#screen-game .deck-pile.me .dp-stack i { border-color: #4a8fd6; }
+#screen-game .deck-pile.opp .dp-stack i { border-color: #c4493a; }
+#screen-game .deck-pile .dp-stack i:last-child::after {
+  content: '✦'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 22px; color: #e9c77a; text-shadow: 0 0 10px rgba(255, 200, 110, .6);
+}
+#screen-game .deck-pile .dp-n { min-width: 30px; font-size: 17px; border: 1px solid rgba(255, 210, 122, .5); }
+
+/* ---- warstwa animacji (anim.js) ---- */
+#anim-layer { position: fixed; inset: 0; pointer-events: none; z-index: 900; overflow: visible; }
+#anim-layer > div { position: fixed; }
+.anim-card { border-radius: 7px; border: 1px solid #b08a3e; background: repeating-linear-gradient(45deg, #2a1a0c 0 5px, #1d1108 5px 10px); box-shadow: 0 6px 14px rgba(0, 0, 0, .55); will-change: transform; }
+.anim-card.cls-trap { border-color: #7fbf5a; }
+.anim-trail { width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle, #fff3c4 0%, rgba(255, 200, 110, .6) 40%, rgba(255, 200, 110, 0) 70%); transition: opacity .36s ease-out, transform .36s ease-out; }
+.anim-spark { width: 6px; height: 6px; border-radius: 50%; }
+.anim-num { font: 800 30px/1 Georgia, serif; color: #fff; text-shadow: 0 0 6px #000, 0 0 16px #c0392b, 0 2px 0 #500; white-space: nowrap; }
+
+/* ---- warstwa animacji v2: cząsteczki, pierścienie, zaklęcia ---- */
+.anim-ring { position: fixed; border-radius: 50%; border-style: solid; border-color: #ffd27a; box-shadow: 0 0 14px rgba(255, 200, 120, .5); }
+.anim-spark { position: fixed; border-radius: 50%; }
+.anim-ember { position: fixed; border-radius: 50%; }
+.anim-drop { position: fixed; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
+.anim-shard { position: fixed; clip-path: polygon(0 20%, 100% 0, 80% 100%, 10% 90%); }
+.anim-smoke { position: fixed; border-radius: 50%; filter: blur(2px); }
+.anim-glow { position: fixed; border-radius: 50%; mix-blend-mode: screen; }
+.anim-orb { position: fixed; border-radius: 50%; }
+.anim-flash { position: fixed; mix-blend-mode: screen; pointer-events: none; }

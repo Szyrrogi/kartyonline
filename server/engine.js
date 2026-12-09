@@ -451,7 +451,8 @@ function beginTurn(st, ev) {
   if (allUnits(st).some(u => u.owner === s && DB[u.cid].fx === 'adept')) refillTower(st, s);
   for (let r = 0; r < ROWS; r++) {
     if (st.weather[r].includes('fire')) {
-      for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2, {}, ev);
+      const bonus = (st.fireBonus || {})[r] || 0;
+      for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2 + bonus, {}, ev);
     }
   }
   // Kamikaze (arkusz): na początku tury swojego właściciela zadaje 3 obrażenia w swoim rzędzie i w rzędzie przed sobą.
@@ -676,7 +677,7 @@ function runFx(st, seat, fx, ctx, ev) {
   const t = ctx.t || {};
   switch (fx) {
     case 'pirat': p.coins += 2; break;
-    case 'coin': p.mana += 1; break;
+    case 'coin': p.mana += 1 + spellPower(st, seat); break;
     case 'armata': {
       const x = Math.max(0, t.x | 0);
       payCoins(p, x);
@@ -708,7 +709,7 @@ function runFx(st, seat, fx, ctx, ev) {
     case 'dmgUnit2': dealDamage(st, damageTarget(st, seat, t.uid).uid, 2 + spellPower(st, seat), {}, ev); break;
     case 'dmgUnit9': dealDamage(st, damageTarget(st, seat, t.uid).uid, 9 + spellPower(st, seat), {}, ev); break;
     case 'draw1': drawCards(st, seat, 1, ev); break;
-    case 'draw2': drawCards(st, seat, 2, ev); break;
+    case 'draw2': drawCards(st, seat, 2 + spellPower(st, seat), ev); break;
     case 'mill2':
       for (let i = 0; i < 2; i++) { const c = o.deck.pop(); if (c) o.gy.push(c); }
       break;
@@ -731,7 +732,7 @@ function runFx(st, seat, fx, ctx, ev) {
       break;
     }
     case 'raiseMany': {
-      const picks = takeFromGy(st, seat, t.gys || [], c => c.cost <= 1, 5);
+      const picks = takeFromGy(st, seat, t.gys || [], c => c.cost <= 1, 5 + spellPower(st, seat));
       for (const inst of picks) summonAt(st, seat, inst, t.row, ev, false);
       break;
     }
@@ -827,17 +828,19 @@ function runFx(st, seat, fx, ctx, ev) {
       dealDamage(st, b.uid, stats(st, a).atk, {}, ev);
       break;
     }
-    case 'wallDmgGY': o.wall -= p.gy.length; if (ev) ev.push({ k: 'wall', seat: 1 - seat, n: p.gy.length }); break;
+    case 'wallDmgGY': { const dmg = p.gy.length + spellPower(st, seat); o.wall -= dmg; if (ev) ev.push({ k: 'wall', seat: 1 - seat, n: dmg }); break; }
     case 'dmgRow2': {
       const r = t.row;
       if (!Number.isInteger(r) || r < 0 || r >= ROWS) fail('Wybierz rząd');
-      for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2, {}, ev);
+      for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2 + spellPower(st, seat), {}, ev);
       break;
     }
     case 'fireRow': {
       const r = t.row;
       if (!Number.isInteger(r) || !(r >= 1 && r <= 4)) fail('Ogień kładziemy na rzędzie wsparcia lub ataku');
       addWeather(st, r, 'fire');
+      st.fireBonus = st.fireBonus || {};
+      st.fireBonus[r] = spellPower(st, seat);
       break;
     }
     case 'sacrifice': {
@@ -846,7 +849,7 @@ function runFx(st, seat, fx, ctx, ev) {
       drawCards(st, seat, 2, ev);
       break;
     }
-    case 'atk4': anyUnit(st, t.uid).permA += 4; break;
+    case 'atk4': anyUnit(st, t.uid).permA += 4 + spellPower(st, seat); break;
     case 'dmgAll7': for (const u of allUnits(st)) dealDamage(st, u.uid, 7 + spellPower(st, seat), {}, ev); break;
     case 'extraMove': friendUnit(st, seat, t.uid).moveAllow += 1; break;
     case 'zablokuj': enemyUnit(st, seat, t.uid).silenced = true; break;
@@ -861,7 +864,7 @@ function runFx(st, seat, fx, ctx, ev) {
     case 'summonDeck3': {
       const picks = [];
       for (const inst of [...p.deck].reverse()) { // od wierzchu talii (koniec tablicy)
-        if (picks.length >= 3) break;
+        if (picks.length >= 3 + spellPower(st, seat)) break;
         if (DB[inst.cid].type === 'unit' && DB[inst.cid].cost === 2) picks.push(inst);
       }
       p.deck = p.deck.filter(x => !picks.includes(x));
@@ -891,8 +894,8 @@ function runFx(st, seat, fx, ctx, ev) {
       me.permH += ts.hp - ms.hp;
       break;
     }
-    case 'traper': { const a = mkInst(st, 'b_pulapka'), b = mkInst(st, 'b_pulapka'); p.deck.push(a, b); shuffle(st, p.deck); if (ev) ev.push({ k: 'shuffle', seat, n: 2 }); break; }
-    case 'nasiennik': { const a = mkInst(st, 'b_nasienie'), b = mkInst(st, 'b_nasienie'); p.deck.push(a, b); shuffle(st, p.deck); if (ev) ev.push({ k: 'shuffle', seat, n: 2 }); break; }
+    case 'traper': { const a = mkInst(st, 'b_pulapka'), b = mkInst(st, 'b_pulapka'); p.deck.push(a, b); shuffle(st, p.deck); if (ev) ev.push({ k: 'shuffle', seat, n: 2, uid: ctx.uid }); break; }
+    case 'nasiennik': { const a = mkInst(st, 'b_nasienie'), b = mkInst(st, 'b_nasienie'); p.deck.push(a, b); shuffle(st, p.deck); if (ev) ev.push({ k: 'shuffle', seat, n: 2, uid: ctx.uid }); break; }
     case 'ognikWiatru': drawCards(st, seat, 2, ev); drawCards(st, 1 - seat, 2, ev); break;
     case 'ogrodnik': summonAt(st, seat, mkInst(st, 't_drzewo_karta'), srcRow(st, ctx), ev, false); break;
     case 'nasienie': { // zasadzone nasienie staje się losowym drzewem
@@ -1218,6 +1221,8 @@ function applyAction(state, seat, action, ev0) {
     }
   });
   processDeathQueue(st);
+  retreatTchorz(st, 0);
+  retreatTchorz(st, 1);
   checkWin(st);
   return { ok: true, state: st, events: ev };
 }

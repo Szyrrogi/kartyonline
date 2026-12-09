@@ -335,6 +335,8 @@
     return V.pending.kind === 'elem' && (V.pending.cands || []).includes(u.uid);
   }
   function handleUnitClick(u, ev) {
+    // Wystawianie jednostki: kliknięcie w kartę w rzędzie to wybór miejsca przed/za nią.
+    if (build && cur() && cur().type === 'row' && rowCandidate(cur(), u.row)) { handleRowClick(u.row, ev); return; }
     if (V.pending && (V.pending.kind === 'death' || V.pending.kind === 'elem')) {
       if (pickable(u)) send({ type: 'pickTarget', uid: u.uid });
       return;
@@ -648,24 +650,8 @@
     });
     el.addEventListener('mouseleave', () => { if (histPrevEl) histPrevEl.remove(); histPrevEl = null; });
   }
-  // Lecąca rewers-karta z jednego miejsca w drugie (dobranie, pułapka).
-  function flyCard(from, to, delay) {
-    if (!from || !to) return;
-    const f = document.createElement('div');
-    f.className = 'fly-card';
-    f.style.left = from.left + 'px';
-    f.style.top = from.top + 'px';
-    f.style.width = from.width + 'px';
-    f.style.height = from.height + 'px';
-    document.body.append(f);
-    const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
-    const dy = (to.top + to.height / 2) - (from.top + from.height / 2);
-    const a = f.animate([
-      { transform: 'translate(0,0) scale(1)', opacity: 1 },
-      { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(0.7)', opacity: 0.2 },
-    ], { duration: 520, delay: delay || 0, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' });
-    a.onfinish = () => f.remove();
-  }
+  // Lot karty po łuku (wszystko w anim.js).
+  function flyCard(from, to, delay, onLand) { return window.Anim.fly(from, to, { delay, onLand }); }
   function emotePanel() {
     const grid = E('div', { class: 'emote-grid' });
     for (const em of EMOTES) {
@@ -1210,8 +1196,18 @@
     const deckRect = (seatOf) => { const d = document.querySelector('.deck-pile.' + (seatOf === seat ? 'me' : 'opp')); return d ? d.getBoundingClientRect() : null; };
     const handRect = (seatOf) => { const el = seatOf === seat ? document.querySelector('#game-bottom .hand') : document.querySelector('#game-top'); return el ? el.getBoundingClientRect() : null; };
     for (const ev of events || []) {
-      if (ev.k === 'draw') { const d = deckRect(ev.seat), h = handRect(ev.seat); flyCard(d, h, (drawIdx++) * 140); }
-      if (ev.k === 'shuffle') { const d = document.querySelector('.deck-pile.' + (ev.seat === seat ? 'me' : 'opp')); if (d) d.animate([{ transform: 'rotate(-5deg)' }, { transform: 'rotate(5deg)' }, { transform: 'rotate(0)' }], { duration: 420 }); }
+      if (ev.k === 'draw') {
+        const d = deckRect(ev.seat), h = handRect(ev.seat);
+        const land = () => { const hand = document.querySelector(ev.seat === seat ? '#game-bottom .hand' : '#game-top'); const c = hand && hand.lastElementChild; if (c && c.animate) c.animate([{ transform: 'translateY(-18px) scale(.85)', opacity: 0 }, { transform: 'translateY(0) scale(1.04)', opacity: 1 }, { transform: 'none' }], { duration: 360, easing: 'ease-out' }); };
+        flyCard(d, h, (drawIdx++) * 150, land);
+      }
+      if (ev.k === 'shuffle') {
+        const d = document.querySelector('.deck-pile.' + (ev.seat === seat ? 'me' : 'opp'));
+        const src = ev.uid != null ? nodeOf(ev.uid) : null;
+        const from = src ? src.getBoundingClientRect() : null;
+        const wob = () => { if (d) d.animate([{ transform: 'rotate(-5deg) scale(1.04)' }, { transform: 'rotate(5deg) scale(1.04)' }, { transform: 'rotate(0)' }], { duration: 420 }); };
+        for (let i = 0; i < (ev.n || 1); i++) flyCard(from, deckRect(ev.seat), i * 160, i === (ev.n || 1) - 1 ? wob : null);
+      }
       if (ev.k === 'trap') { const n = nodeOf(ev.uid); const d = deckRect(ev.seat); if (n) { const to = n.getBoundingClientRect(); flyCard(d, to, 0); n.classList.add('trap-hit'); setTimeout(() => n.classList.remove('trap-hit'), 600); } }
     }
     const keyOf = (uid) => { const t = uid != null ? unitById(uid) : null; return t && t.tower ? 'w' + t.owner : uid; };
@@ -1227,18 +1223,24 @@
           if (ev.ranged) shoot(from, tc); else lunge(from, tc);
         }, ev.counter ? 260 : 0);
       }
-      if (ev.k === 'dmg') setTimeout(() => { floatText(nodeOf(ev.uid), '-' + ev.n, 'dmg'); sfx('hit'); }, at.get(ev.uid) || 0);
+      if (ev.k === 'dmg') { window.Anim.impact(nodeOf(ev.uid), ev.n, at.get(ev.uid) || 0); setTimeout(() => sfx('hit'), at.get(ev.uid) || 0); }
       if (ev.k === 'wall') {
         setTimeout(() => {
           floatText(wallOf(ev.seat), '-' + ev.n, 'wall');
           sfx('wall');
         }, at.get('w' + ev.seat) || 0);
       }
+      if (ev.k === 'spell') {
+        const sch = (cardDef(ev.cid) || {}).school;
+        const from = ev.seat === seat ? document.querySelector('#game-bottom .hand') : document.querySelector('#game-top');
+        const to = document.getElementById('board');
+        if (from && to) { window.Anim.flash(sch); window.Anim.spell(sch, from.getBoundingClientRect(), to.getBoundingClientRect(), { power: 1.1 }); }
+      }
       if (ev.k === 'turn') sfx('turn');
       if (ev.k === 'play') sfx('play');
     }
     for (const [key, ms] of at) setTimeout(() => hitFlash(elOf(key)), ms);
-    for (const g of ghosts) setTimeout(() => showDeath(g), at.get(g.uid) || 0);
+    for (const g of ghosts) { setTimeout(() => showDeath(g), at.get(g.uid) || 0); window.Anim.death(g.rect, at.get(g.uid) || 0); }
   }
 
   // Epickie efekty pogody: wstrząs, napis i błysk rzędu.
@@ -1257,10 +1259,21 @@
   function showTurnWarn() {
     const host = document.getElementById('screen-game');
     if (!host) return;
-    document.querySelectorAll('#turn-warn').forEach(n => n.remove());
-    const w = E('div', { id: 'turn-warn' }, E('div', { class: 'tw-txt', text: 'Zostało 10 sekund!' }), E('div', { class: 'tw-bar' }, E('i')));
+    removeTurnWarn(false);
+    const w = E('div', { id: 'turn-warn' },
+      E('div', { class: 'tw-panel' },
+        E('div', { class: 'tw-num', text: '10' }),
+        E('div', { class: 'tw-txt', text: 'sekund do końca tury' }),
+        E('div', { class: 'tw-bar' }, E('i'))));
     host.append(w);
-    setTimeout(() => w.remove(), 10000);
+  }
+  // Zanikanie paska (przy zmianie tury albo po czasie); nie zostaje na ekranie w następnej turze.
+  function removeTurnWarn(animated = true) {
+    document.querySelectorAll('#turn-warn').forEach(n => {
+      if (!animated) { n.remove(); return; }
+      n.classList.add('out');
+      setTimeout(() => n.remove(), 450);
+    });
   }
   function startClock() {
     clearInterval(clock);
@@ -1271,6 +1284,8 @@
       const left = timeLeft();
       t.textContent = `⏱ ${left} s`;
       t.classList.toggle('low', left <= 15);
+      const twn = document.querySelector('#turn-warn .tw-num');
+      if (twn && left > 0) twn.textContent = String(left);
       if (left <= 10 && left > 0 && V.active === seat && V.phase === 'play' && warnedTurn !== V.turnNo) { warnedTurn = V.turnNo; showTurnWarn(); }
     }, 500);
   }
@@ -1308,7 +1323,7 @@
       const hold = !!oldView && (events || []).some(ev => ev.k === 'dmg' || ev.k === 'die');
       V = hold ? oldView : view;
       pendingView = hold ? view : null;
-      if (view.turnNo !== turnNo) { turnNo = view.turnNo; turnStartedAt = Date.now(); }
+      if (view.turnNo !== turnNo) { turnNo = view.turnNo; turnStartedAt = Date.now(); removeTurnWarn(true); }
       if (view.active !== prevActive && view.phase === 'play') {
         if (view.active === seat) showBanner('TWOJA TURA');
         else showBanner('TURA PRZECIWNIKA', 1100);

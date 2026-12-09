@@ -1073,7 +1073,7 @@
     "rarity": 2,
     "fx": "wallHeal5",
     "trig": "spell",
-    "text": "Zwiększ HP muru o 5."
+    "text": "Zwiększ HP muru o 5 (+moc zaklęć)."
   },
   {
     "id": "s_e2",
@@ -1095,7 +1095,7 @@
     "rarity": 2,
     "fx": "raiseMany",
     "trig": "spell",
-    "text": "Wskrześ do 5 jednostek o koszcie 1 lub mniejszym."
+    "text": "Wskrześ do 5 jednostek (+moc zaklęć) o koszcie 1 lub mniejszym."
   },
   {
     "id": "s_e4",
@@ -1128,7 +1128,7 @@
     "rarity": 2,
     "fx": "wallDmgGY",
     "trig": "spell",
-    "text": "Zadaj 1 obrażenie murowi przeciwnika za każdą kartę na cmentarzu (Twoim)."
+    "text": "Zadaj murowi przeciwnika 1 obrażenie za każdą kartę na Twoim cmentarzu (+moc zaklęć)."
   },
   {
     "id": "s_f1",
@@ -1139,7 +1139,7 @@
     "rarity": 2,
     "fx": "dmgUnit2",
     "trig": "spell",
-    "text": "Zadaj 2 obrażenia wybranej jednostce."
+    "text": "Zadaj 2 obrażenia (+moc zaklęć) wybranej jednostce."
   },
   {
     "id": "s_f2",
@@ -1161,7 +1161,7 @@
     "rarity": 2,
     "fx": "dmgRow2",
     "trig": "spell",
-    "text": "Zadaj 2 obrażenia wszystkim jednostkom w rzędzie."
+    "text": "Zadaj 2 obrażenia (+moc zaklęć) wszystkim jednostkom w rzędzie."
   },
   {
     "id": "s_f5",
@@ -1172,7 +1172,7 @@
     "rarity": 2,
     "fx": "atk4",
     "trig": "spell",
-    "text": "Zwiększ siłę jednostki o 4."
+    "text": "Zwiększ siłę jednostki o 4 (+moc zaklęć)."
   },
   {
     "id": "s_f6",
@@ -1183,7 +1183,7 @@
     "rarity": 2,
     "fx": "dmgUnit9",
     "trig": "spell",
-    "text": "Zadaj 9 obrażeń jednostce."
+    "text": "Zadaj 9 obrażeń (+moc zaklęć) jednostce."
   },
   {
     "id": "s_f7",
@@ -1194,7 +1194,7 @@
     "rarity": 2,
     "fx": "dmgAll7",
     "trig": "spell",
-    "text": "Zadaj WSZYSTKIM 7 obrażeń."
+    "text": "Zadaj WSZYSTKIM 7 obrażeń (+moc zaklęć)."
   },
   {
     "id": "s_a1",
@@ -1216,7 +1216,7 @@
     "rarity": 2,
     "fx": "draw2",
     "trig": "spell",
-    "text": "Dobierz 2 karty."
+    "text": "Dobierz 2 karty (+moc zaklęć)."
   },
   {
     "id": "s_a4",
@@ -1260,7 +1260,7 @@
     "rarity": 2,
     "fx": "summonDeck3",
     "trig": "spell",
-    "text": "Przyzwij 3 jednostki z talii o koszcie 2."
+    "text": "Przyzwij 3 jednostki (+moc zaklęć) z talii o koszcie 2."
   },
   {
     "id": "s_a8",
@@ -1282,7 +1282,7 @@
     "fx": "coin",
     "trig": "spell",
     "hidden": true,
-    "text": "Dodaje 1 manę w tej turze (dla drugiego gracza)."
+    "text": "Dodaje 1 manę (+moc zaklęć) w tej turze (dla drugiego gracza)."
   },
   {
     "id": "x_wieza",
@@ -2448,7 +2448,7 @@
     "rarity": 2,
     "fx": "fireRow",
     "trig": "spell",
-    "text": "Podpal dowolny rząd wsparcia lub ofensywy. Na początku każdej tury (po regeneracji) jednostki w tym rzędzie biorą 2 obrażenia."
+    "text": "Podpal dowolny rząd wsparcia lub ofensywy. Na początku każdej tury (po regeneracji) jednostki w tym rzędzie biorą 2 obrażenia (+moc zaklęć)."
   },
   {
     "id": "s_a2",
