@@ -119,7 +119,7 @@
     if (opts.onclick) cls.push('clickable');
     const color = c.type === 'spell' ? R.SCHOOL_COLORS[c.school] : R.FACTION_COLORS[c.faction];
     const kind = c.type === 'spell'
-      ? `${c.school ? "Zaklęcie · " + R.SCHOOLS[c.school] : "Zaklęcie"}`
+      ? `${c.school ? R.SCHOOLS[c.school] : ""}`
       : (c.tags && c.tags.length ? c.tags.join(', ') : '');
     const node = el('div', { class: cls.join(' '), title: `${c.name}\n${c.text || ''}` },
       el('div', { class: 'fbar', style: `background:${color || '#888'}` }),

@@ -136,9 +136,38 @@ function drawCards(st, seat, n, ev) {
       continue;
     }
     const c = p.deck.pop();
+    if (ev) ev.push({ k: 'draw', seat, iid: c.iid });
+    // Pułapka i nasienie nie trafiają na rękę: działają od razu po dobraniu.
+    if (c.cid === 'b_pulapka') { triggerTrap(st, seat, c, ev); continue; }
+    if (c.cid === 'b_nasienie') { plantSeed(st, seat, c, ev); drawCards(st, seat, 1, ev); continue; }
     if (p.hand.length >= HAND_MAX) { p.gy.push(c); if (ev) ev.push({ k: 'burn', seat, cid: c.cid }); }
     else p.hand.push(c);
   }
+}
+
+// Pułapka po dobraniu zadaje 2 obrażenia losowej wrogiej jednostce (bez muru).
+function triggerTrap(st, seat, inst, ev) {
+  const p = st.players[seat];
+  p.gy.push(inst);
+  const targets = allUnits(st).filter(u => u.owner !== seat && !isTower(u));
+  if (!targets.length) { log(st, 'Pułapka nie trafia – brak wrogich jednostek'); return; }
+  const u = targets[Math.floor(rand(st) * targets.length)];
+  if (ev) ev.push({ k: 'trap', seat, uid: u.uid });
+  log(st, 'Pułapka trafia ' + DB[u.cid].name);
+  dealDamage(st, u.uid, 2, {}, ev);
+}
+
+// Nasienie po dobraniu zasadza losowe Drzewo na wolnym polu swojego rzędu.
+function plantSeed(st, seat, inst, ev) {
+  const p = st.players[seat];
+  const rows = [];
+  for (let r = 0; r < ROWS; r++) if (st.rows[r].owner === seat && st.rows[r].units.length < ROW_CAP) rows.push(r);
+  if (!rows.length) { p.gy.push(inst); return; }
+  const row = rows[Math.floor(rand(st) * rows.length)];
+  const T = ['t_drzewo_karta', 't_drzewo_mana', 't_drzewo_wzmoc'];
+  const u = summonAt(st, seat, mkInst(st, T[Math.floor(rand(st) * T.length)]), row, ev, true);
+  p.gy.push(inst);
+  if (u) log(st, 'Nasienie zasadza ' + DB[u.cid].name);
 }
 
 // Zdjęcie jednostek z cmentarza (wskrzeszanie). Zwraca wybrane instancje.
@@ -862,8 +891,8 @@ function runFx(st, seat, fx, ctx, ev) {
       me.permH += ts.hp - ms.hp;
       break;
     }
-    case 'traper': p.deck.push(mkInst(st, 'b_pulapka'), mkInst(st, 'b_pulapka')); shuffle(st, p.deck); break;
-    case 'nasiennik': p.deck.push(mkInst(st, 'b_nasienie'), mkInst(st, 'b_nasienie')); shuffle(st, p.deck); break;
+    case 'traper': { const a = mkInst(st, 'b_pulapka'), b = mkInst(st, 'b_pulapka'); p.deck.push(a, b); shuffle(st, p.deck); if (ev) ev.push({ k: 'shuffle', seat, n: 2 }); break; }
+    case 'nasiennik': { const a = mkInst(st, 'b_nasienie'), b = mkInst(st, 'b_nasienie'); p.deck.push(a, b); shuffle(st, p.deck); if (ev) ev.push({ k: 'shuffle', seat, n: 2 }); break; }
     case 'ognikWiatru': drawCards(st, seat, 2, ev); drawCards(st, 1 - seat, 2, ev); break;
     case 'ogrodnik': summonAt(st, seat, mkInst(st, 't_drzewo_karta'), srcRow(st, ctx), ev, false); break;
     case 'nasienie': { // zasadzone nasienie staje się losowym drzewem

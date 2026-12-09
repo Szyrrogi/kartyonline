@@ -170,7 +170,7 @@
     const a = build;
     build = null;
     if (!a) return;
-    if (a.kind === 'play') send({ type: 'play', h: a.h, row: a.isUnit ? a.row : undefined, t: a.t });
+    if (a.kind === 'play') send({ type: 'play', h: a.h, row: a.isUnit ? a.row : undefined, pos: a.isUnit ? a.pos : undefined, t: a.t });
     else if (a.kind === 'ability') send({ type: 'ability', uid: a.uid, t: a.t });
     else if (a.kind === 'gyRevive') send({ type: 'gyRevive', gy: a.gy, row: a.t.row });
     sel = null;
@@ -260,11 +260,22 @@
         E('button', { text: 'Anuluj', onclick: () => { C.closeModal(); cancelBuild(); } }))));
   }
 
-  function commitRow(r) {
+  // Miejsce w rzędzie z kliknięcia: przed jednostką, w której lewej połowie kliknięto; inaczej na końcu (undefined).
+  function posAt(r, e) {
+    if (!e) return undefined;
+    const row = rowOf(r);
+    for (const n of document.querySelectorAll('.row-line[data-row="' + r + '"] .row-slots .bu[data-uid]')) {
+      const b = n.getBoundingClientRect();
+      if (e.clientX < b.left + b.width / 2) { const i = row.units.indexOf(Number(n.dataset.uid)); return i >= 0 ? i : undefined; }
+    }
+    return undefined;
+  }
+
+  function commitRow(r, pos) {
     const s = cur();
     if (!s || s.type !== 'row' || !rowCandidate(s, r)) return false;
     build.t.row = r;
-    if (build.isUnit) build.row = r;
+    if (build.isUnit) { build.row = r; build.pos = pos; }
     completeStep();
     return true;
   }
@@ -350,8 +361,8 @@
       C.toast('Ten cel jest poza zasięgiem');
     }
   }
-  function handleRowClick(r) {
-    if (build) { if (!commitRow(r)) cancelBuild('Tu nie możesz tego zagrać'); return; }
+  function handleRowClick(r, e) {
+    if (build) { if (!commitRow(r, posAt(r, e))) cancelBuild('Tu nie możesz tego zagrać'); return; }
     if (!myTurn()) return;
     if (sel && sel.group.size) { C.toast('Zaznaczono kilka jednostek – kliknij wrogi rząd lub jednostkę'); return; }
     if (sel) {
@@ -509,6 +520,7 @@
     hidePreview();
     renderTop();
     renderBoard();
+    renderDecks();
     renderBottom();
     renderMull();
     renderOrderModal();
@@ -569,7 +581,7 @@
   // Historia walki ikonami (jak w karciankach): najnowsze na dole, bez przewijania.
   const historyItems = [];
   const HIST_ICON = { play: ['🃏', 'play'], spell: ['✨', 'spell'], move: ['➤', 'move'], dmg: ['💥', 'dmg'], die: ['💀', 'die'], capture: ['🚩', 'capture'], wall: ['🧱', 'wall'], summon: ['⬆', 'summon'], bounce: ['↩', 'bounce'], shield: ['🛡', 'shield'] };
-  function histEntries(events, nameOf) {
+  function histEntries(events, nameOf, cidOf) {
     const out = [];
     for (const ev of events || []) {
       const meta = HIST_ICON[ev.k];
@@ -586,7 +598,8 @@
       else if (ev.k === 'capture') text = `Przejęto rząd ${ev.row + 1}`;
       else if (ev.k === 'wall') text = `${ev.seat === seat ? 'Twój' : 'Wrogi'} mur −${ev.n}`;
       else if (ev.k === 'shield') text = `${nameOf(ev.uid)} – osłona`;
-      out.push({ icon: meta[0], cls: meta[1], text, who: ev.seat === seat ? 'me' : 'opp' });
+      const cids = ev.cid ? [ev.cid] : (ev.uid != null && cidOf && cidOf(ev.uid) ? [cidOf(ev.uid)] : []);
+      out.push({ icon: meta[0], cls: meta[1], text, cids, who: ev.seat === seat ? 'me' : 'opp' });
     }
     return out;
   }
@@ -595,11 +608,63 @@
     const list = E('div', { class: 'hist' }, E('h4', { text: 'Historia' }));
     const box = E('div', { class: 'hist-list' });
     for (const it of historyItems.slice(-14)) {
-      box.append(E('div', { class: 'hist-item ' + it.cls + ' ' + it.who, title: it.text },
+      box.append(E('div', { class: 'hist-item ' + it.cls + ' ' + it.who, title: it.text, 'data-cids': (it.cids || []).join(',') },
         E('span', { class: 'hi-ico', text: it.icon }), E('span', { class: 'hi-txt', text: it.text })));
     }
+    for (const el of box.children) bindPreview(el);
     list.append(box);
     return E('div', { class: 'side-stack' }, list, emotePanel());
+  }
+  // Talia obu graczy: osobny element przy lewym brzegu (widoczny też na wąskim ekranie).
+  // Licznik kart w środku, warstwy rewersu znikają razem z taliią.
+  let lastDeckN = { me: -1, opp: -1 };
+  function renderDecks() {
+    const host = document.getElementById('screen-game');
+    if (!host || !V) return;
+    let z = document.getElementById('deck-zone');
+    if (!z) { z = E('div', { id: 'deck-zone' }); host.append(z); }
+    const pile = (who, n) => {
+      const layers = Math.min(6, Math.ceil(n / 3));
+      const stack = E('div', { class: 'dp-stack' });
+      for (let i = 0; i < layers; i++) stack.append(E('i', { style: 'transform:translate(' + (i * 1.5) + 'px,' + (-i * 1.5) + 'px)' }));
+      const cls = 'deck-pile ' + who + (n === 0 ? ' empty' : '') + (lastDeckN[who] !== -1 && lastDeckN[who] !== n ? ' pop' : '');
+      return E('div', { class: cls, 'data-n': String(n), title: 'Talia: ' + n + ' kart' },
+        E('div', { class: 'dp-label', text: who === 'opp' ? 'Wróg' : 'Ty' }), stack, E('span', { class: 'dp-n', text: String(n) }));
+    };
+    z.replaceChildren(pile('opp', V.opp.deck), pile('me', V.me.deck));
+    lastDeckN = { me: V.me.deck, opp: V.opp.deck };
+  }
+  // Podgląd kart z historii: unosi się obok wpisu po najechaniu.
+  let histPrevEl = null;
+  function bindPreview(el) {
+    el.addEventListener('mouseenter', () => {
+      const cids = el.dataset.cids ? el.dataset.cids.split(',').filter(Boolean) : [];
+      if (!cids.length) return;
+      histPrevEl = E('div', { class: 'hist-prev' }, ...cids.map(cid => C.cardEl(cid, { small: true })));
+      document.body.append(histPrevEl);
+      const r = el.getBoundingClientRect();
+      histPrevEl.style.top = Math.max(8, Math.min(window.innerHeight - 220, r.top - 40)) + 'px';
+      histPrevEl.style.left = Math.max(8, r.left - 200) + 'px';
+    });
+    el.addEventListener('mouseleave', () => { if (histPrevEl) histPrevEl.remove(); histPrevEl = null; });
+  }
+  // Lecąca rewers-karta z jednego miejsca w drugie (dobranie, pułapka).
+  function flyCard(from, to, delay) {
+    if (!from || !to) return;
+    const f = document.createElement('div');
+    f.className = 'fly-card';
+    f.style.left = from.left + 'px';
+    f.style.top = from.top + 'px';
+    f.style.width = from.width + 'px';
+    f.style.height = from.height + 'px';
+    document.body.append(f);
+    const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
+    const dy = (to.top + to.height / 2) - (from.top + from.height / 2);
+    const a = f.animate([
+      { transform: 'translate(0,0) scale(1)', opacity: 1 },
+      { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(0.7)', opacity: 0.2 },
+    ], { duration: 520, delay: delay || 0, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' });
+    a.onfinish = () => f.remove();
   }
   function emotePanel() {
     const grid = E('div', { class: 'emote-grid' });
@@ -671,7 +736,7 @@
       slots.append(node);
     }
     if (!shown.length) slots.append(E('span', { class: 'empty', text: wallOfOpp ? 'Wejdź tu, by wygrać' : 'pusto' }));
-    return E('div', { class: cls, 'data-row': r, onclick: () => handleRowClick(r) }, fxLayer, head, slots);
+    return E('div', { class: cls, 'data-row': r, onclick: (e) => handleRowClick(r, e) }, fxLayer, head, slots);
   }
   // Mur = karta na rzędzie brzegowym (jak zwykła jednostka); jego HP to punkty muru właściciela.
   function towerEl(u) {
@@ -738,8 +803,8 @@
     }
     if (V.phase === 'over') {
       bot.append(E('div', { class: 'gbar' },
-        E('div', { class: 'action-bar' }, E('span', { class: 'status', text: V.winner === seat ? 'Wygrałeś! Mur wroga padł.' : 'Przegrałeś. Twój mur runął.' })),
-        E('button', { class: 'btn gold big', text: 'Wróć do menu', onclick: () => C.back() })));
+        E('div', { class: 'action-bar' }, E('span', { class: 'status', text: V.winner === seat ? 'Wygrałeś! Mur wroga padł.' : 'Przegrałeś. Twój mur runął.' }),
+          E('button', { class: 'btn gold big', text: 'Wróć do menu', onclick: () => C.back() }))));
       return;
     }
     const step = build && cur();
@@ -1128,8 +1193,27 @@
   }
 
   // Animacje i liczby po przerysowaniu planszy: wypad/strzał, cios, obrażenia, śmierć.
+  function popChanges(a, b) {
+    if (!a || !b) return;
+    const before = new Map();
+    for (const row of a.rows) for (const u of row.units) before.set(u.uid, u.cur);
+    for (const row of b.rows) for (const u of row.units) {
+      if (before.has(u.uid) && before.get(u.uid) !== u.cur) {
+        const n = nodeOf(u.uid);
+        if (n) { n.classList.add('hp-pop'); setTimeout(() => n.classList.remove('hp-pop'), 650); }
+      }
+    }
+  }
   function playFx(events, ghosts, rects) {
     const at = hitTimes(events);
+    let drawIdx = 0;
+    const deckRect = (seatOf) => { const d = document.querySelector('.deck-pile.' + (seatOf === seat ? 'me' : 'opp')); return d ? d.getBoundingClientRect() : null; };
+    const handRect = (seatOf) => { const el = seatOf === seat ? document.querySelector('#game-bottom .hand') : document.querySelector('#game-top'); return el ? el.getBoundingClientRect() : null; };
+    for (const ev of events || []) {
+      if (ev.k === 'draw') { const d = deckRect(ev.seat), h = handRect(ev.seat); flyCard(d, h, (drawIdx++) * 140); }
+      if (ev.k === 'shuffle') { const d = document.querySelector('.deck-pile.' + (ev.seat === seat ? 'me' : 'opp')); if (d) d.animate([{ transform: 'rotate(-5deg)' }, { transform: 'rotate(5deg)' }, { transform: 'rotate(0)' }], { duration: 420 }); }
+      if (ev.k === 'trap') { const n = nodeOf(ev.uid); const d = deckRect(ev.seat); if (n) { const to = n.getBoundingClientRect(); flyCard(d, to, 0); n.classList.add('trap-hit'); setTimeout(() => n.classList.remove('trap-hit'), 600); } }
+    }
     const keyOf = (uid) => { const t = uid != null ? unitById(uid) : null; return t && t.tower ? 'w' + t.owner : uid; };
     const elOf = (key) => (typeof key === 'string' ? wallOf(Number(key.slice(1))) : nodeOf(key));
     for (const ev of events || []) {
@@ -1169,6 +1253,15 @@
     if (ms) bannerTimer = setTimeout(() => b.classList.add('hidden'), ms);
   }
 
+  let holdTimer = null, pendingView = null, warnedTurn = -1;
+  function showTurnWarn() {
+    const host = document.getElementById('screen-game');
+    if (!host) return;
+    document.querySelectorAll('#turn-warn').forEach(n => n.remove());
+    const w = E('div', { id: 'turn-warn' }, E('div', { class: 'tw-txt', text: 'Zostało 10 sekund!' }), E('div', { class: 'tw-bar' }, E('i')));
+    host.append(w);
+    setTimeout(() => w.remove(), 10000);
+  }
   function startClock() {
     clearInterval(clock);
     clock = setInterval(() => {
@@ -1178,6 +1271,7 @@
       const left = timeLeft();
       t.textContent = `⏱ ${left} s`;
       t.classList.toggle('low', left <= 15);
+      if (left <= 10 && left > 0 && V.active === seat && V.phase === 'play' && warnedTurn !== V.turnNo) { warnedTurn = V.turnNo; showTurnWarn(); }
     }, 500);
   }
 
@@ -1199,19 +1293,24 @@
     },
     update(view, events) {
       if (!C) return;
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; if (pendingView) V = pendingView; pendingView = null; }
       const prevActive = V ? V.active : -1;
       const oldWeather = V ? V.weather : null;
+      const oldView = V;
       const oldCid = new Map();
       if (V) for (const row of V.rows) for (const u of row.units) oldCid.set(u.uid, u.cid);
       const nameOf = (uid) => { const c = oldCid.get(uid) || (unitById(uid) || {}).cid; return c ? cardName(c) : '?'; };
-      for (const it of histEntries(events, nameOf)) historyItems.push(it);
+      const cidOf = (uid) => oldCid.get(uid) || (unitById(uid) || {}).cid || null;
+      for (const it of histEntries(events, nameOf, cidOf)) historyItems.push(it);
       if (historyItems.length > 60) historyItems.splice(0, historyItems.length - 60);
       const rects = snapshotRects();
       const ghosts = collectGhosts(events);
-      V = view;
-      if (V.turnNo !== turnNo) { turnNo = V.turnNo; turnStartedAt = Date.now(); }
-      if (V.active !== prevActive && V.phase === 'play') {
-        if (V.active === seat) showBanner('TWOJA TURA');
+      const hold = !!oldView && (events || []).some(ev => ev.k === 'dmg' || ev.k === 'die');
+      V = hold ? oldView : view;
+      pendingView = hold ? view : null;
+      if (view.turnNo !== turnNo) { turnNo = view.turnNo; turnStartedAt = Date.now(); }
+      if (view.active !== prevActive && view.phase === 'play') {
+        if (view.active === seat) showBanner('TWOJA TURA');
         else showBanner('TURA PRZECIWNIKA', 1100);
       }
       if (oldWeather) {
@@ -1233,6 +1332,17 @@
       render();
       playFx(events || [], ghosts, rects);
       setTimeout(() => { hits.clear(); newUids = new Set(); }, 700);
+      if (hold) {
+        for (const ev of events || []) if (ev.k === 'die') { const n = nodeOf(ev.uid); if (n) setTimeout(() => { n.style.visibility = 'hidden'; }, 380); }
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          const next = pendingView; pendingView = null;
+          if (!next) return;
+          V = next;
+          render();
+          popChanges(oldView, next);
+        }, 650);
+      }
     },
     over(view, winner, you) {
       if (!C) return;

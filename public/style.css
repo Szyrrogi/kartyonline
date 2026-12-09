@@ -1871,3 +1871,64 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 @media (orientation: portrait) and (max-width: 820px) {
   #screen-game .rows > .row-line, #screen-game .rows > .row-line:nth-child(n) { top: auto !important; height: auto !important; flex: 1 1 0 !important; min-height: 0 !important; }
 }
+
+/* pasek górny: stałe szerokości, żeby zmiana tekstu (tura, czas) nie przesuwała reszty */
+#screen-game .game-top { min-height: 52px; }
+#screen-game .gtop-l { flex: 0 0 auto; }
+#screen-game .gtop-status { display: inline-block; min-width: 9.5em; max-width: 9.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+#screen-game .gtop-timer { display: inline-block; min-width: 4.6em; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#screen-game .gtop-r { flex: 0 0 auto; }
+
+/* talia obok historii: licznik kart, po najechaniu „Zostało N kart” */
+#screen-game .decks { display: flex; gap: 10px; justify-content: center; }
+#screen-game .deck-pile { position: relative; width: 56px; height: 78px; cursor: default; }
+#screen-game .dp-stack { position: absolute; inset: 0; border-radius: 6px; border: 1px solid #5a4a2a;
+  background: repeating-linear-gradient(135deg, #3a2a18 0 6px, #2a1d10 6px 12px); box-shadow: 2px 3px 0 #1d140a, 4px 6px 0 #140e07; }
+#screen-game .deck-pile.me .dp-stack { box-shadow: 0 0 0 2px #3a8fe0 inset, 2px 3px 0 #1d140a; }
+#screen-game .deck-pile.opp .dp-stack { box-shadow: 0 0 0 2px #c93a2b inset, 2px 3px 0 #1d140a; }
+#screen-game .dp-n { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: 26px; text-align: center;
+  font-weight: 700; font-size: 16px; color: #fff; background: rgba(0,0,0,.6); border-radius: 12px; padding: 1px 6px; }
+#screen-game .deck-pile::after { content: 'Zostało ' attr(data-n) ' kart'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
+  white-space: nowrap; background: #120c07; color: #f3e6c8; border: 1px solid #5a4a2a; border-radius: 6px; padding: 3px 8px; font-size: 12px;
+  opacity: 0; pointer-events: none; transition: opacity .15s; }
+#screen-game .deck-pile:hover::after { opacity: 1; }
+
+/* lecąca karta (dobranie z talii, pułapka) */
+.fly-card { position: fixed; z-index: 900; pointer-events: none; border-radius: 6px; border: 1px solid #5a4a2a;
+  background: repeating-linear-gradient(135deg, #3a2a18 0 6px, #2a1d10 6px 12px); box-shadow: 0 6px 14px rgba(0,0,0,.5); }
+
+/* trafienie pułapką: mignięcie jednostki */
+.bu.trap-hit { animation: trapHit .55s ease-out; }
+@keyframes trapHit { 0%{ filter: brightness(1); } 25%{ filter: brightness(2.2) sepia(1) hue-rotate(-40deg) saturate(3); } 100%{ filter: brightness(1); } }
+
+/* historia: kolory graczy i podgląd kart */
+#screen-game .hist-item.me .hi-txt { color: #7cb8ff; }
+#screen-game .hist-item.opp .hi-txt { color: #ff7a6b; }
+#screen-game .hist-item { cursor: default; }
+.hist-prev { position: fixed; z-index: 950; display: flex; gap: 6px; pointer-events: none; background: rgba(12,8,5,.92);
+  border: 1px solid #5a4a2a; border-radius: 10px; padding: 6px; box-shadow: 0 10px 24px rgba(0,0,0,.6); }
+
+/* ---- talia przy lewym brzegu (v3) ---- */
+#screen-game #deck-zone { position: absolute; left: 6px; top: 34%; z-index: 4; display: flex; flex-direction: column; gap: 34px; align-items: center; pointer-events: none; }
+#screen-game .deck-pile { pointer-events: auto; position: relative; width: 58px; height: 82px; }
+#screen-game .deck-pile .dp-label { position: absolute; left: 50%; top: -17px; transform: translateX(-50%); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #f3e6c8; white-space: nowrap; }
+#screen-game .deck-pile .dp-stack { position: absolute; inset: 0; background: none; border: 0; box-shadow: none; }
+#screen-game .deck-pile .dp-stack i { position: absolute; inset: 0; border-radius: 6px; border: 1px solid #5a4a2a; background: repeating-linear-gradient(135deg, #3a2a18 0 6px, #2a1d10 6px 12px); box-shadow: 0 2px 0 #1d140a; }
+#screen-game .deck-pile.me .dp-stack i { border-color: #3a8fe0; }
+#screen-game .deck-pile.opp .dp-stack i { border-color: #c93a2b; }
+#screen-game .deck-pile.empty { outline: 1px dashed #5a4a2a; outline-offset: 2px; border-radius: 6px; }
+#screen-game .deck-pile .dp-n { z-index: 2; }
+#screen-game .deck-pile.pop .dp-n { animation: dpPop .5s ease-out; }
+@keyframes dpPop { 0% { transform: translate(-50%, -50%) scale(1); } 40% { transform: translate(-50%, -50%) scale(1.35); } 100% { transform: translate(-50%, -50%) scale(1); } }
+
+/* pasek 10 sekund na środku */
+#turn-warn { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 120; pointer-events: none; text-align: center; animation: twIn .4s ease-out; }
+#turn-warn .tw-txt { font-size: clamp(22px, 4vw, 44px); font-weight: 800; color: #ffd27a; text-shadow: 0 3px 10px #000; letter-spacing: .06em; }
+#turn-warn .tw-bar { margin: 10px auto 0; width: min(60vw, 520px); height: 14px; border-radius: 7px; background: rgba(0, 0, 0, .6); border: 1px solid #c9a24a; overflow: hidden; }
+#turn-warn .tw-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff8a3d, #ffd27a); transform-origin: left; animation: twBar 10s linear forwards; }
+@keyframes twBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes twIn { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+
+/* uderzenie: HP zmienia się z pulsem */
+.bu.hp-pop { animation: hpPop .6s ease-out; }
+@keyframes hpPop { 0% { transform: scale(1); } 35% { transform: scale(1.12); filter: brightness(1.8); } 100% { transform: scale(1); } }
