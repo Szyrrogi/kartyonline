@@ -766,7 +766,7 @@
     if (hits.has(u.uid)) node.classList.add('hit');
     if (newUids.has(u.uid)) node.classList.add('play');
     node.dataset.uid = u.uid;
-    node.title = d.name + ' – ' + (d.text || '');
+    node.title = d.name + ' – ' + (d.text || '').replace(/\*\*/g, '');
     const atkEl = node.querySelector('.atk');
     if (atkEl) { atkEl.textContent = String(u.atk); if (u.atk > d.atk) atkEl.classList.add('up'); }
     const hpEl = node.querySelector('.hp');

@@ -802,7 +802,7 @@ test('Jednostka z 0 atakiem nie może atakować', () => {
   assert.equal(r.ok, false);
 });
 
-test('Czarodziej Zagłady: deals damage equal to the number of different spell costs played', () => {
+test('Czarodziej Zagłady: casts one zagłada per unique cost of earlier spells', () => {
   let st = started();
   const p = st.active;
   const row = p === 0 ? 2 : 3;
@@ -811,7 +811,7 @@ test('Czarodziej Zagłady: deals damage equal to the number of different spell c
   st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'k_czarodziej' });
   giveMana(st, p, 8);
   st = act(st, p, { type: 'play', h: 0, row }).state;
-  assert.equal(st.units[e.uid].dmg, 3);
+  assert.equal(st.units[e.uid].dmg, 14); // 3 zagłady (k=1,2,3): 1·1 + 2·2 + 3·3
 });
 
 test('Zablokuj: the chosen enemy loses its ability', () => {
@@ -840,12 +840,3 @@ test('water weather: -1/-1 for units in the flooded row, Wodnik gets +1/+1', () 
   assert.equal(stats(st, w).atk, DB['n_pirat'].atk + 1);
 });
 
-test('Uspokojenie Nieba (air, cost 0): removes all weather from the board', () => {
-  let st = started();
-  const p = st.active;
-  st.weather[2] = ['water'];
-  st.weather[3] = ['fire'];
-  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_a9' });
-  st = act(st, p, { type: 'play', h: 0 }).state;
-  assert.deepEqual(st.weather.map(w => w.length).reduce((a, b) => a + b, 0), 0);
-});

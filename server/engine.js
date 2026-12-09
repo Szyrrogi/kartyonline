@@ -451,8 +451,7 @@ function beginTurn(st, ev) {
   if (allUnits(st).some(u => u.owner === s && DB[u.cid].fx === 'adept')) refillTower(st, s);
   for (let r = 0; r < ROWS; r++) {
     if (st.weather[r].includes('fire')) {
-      const bonus = (st.fireBonus || {})[r] || 0;
-      for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2 + bonus, {}, ev);
+      for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2, {}, ev);
     }
   }
   // Kamikaze (arkusz): na początku tury swojego właściciela zadaje 3 obrażenia w swoim rzędzie i w rzędzie przed sobą.
@@ -807,7 +806,7 @@ function runFx(st, seat, fx, ctx, ev) {
     }
     case 'zywiol3': summonElemental(st, seat, 3, ELEM_BY_SCHOOL[p.school] || null, srcRow(st, ctx), ev); break;
     case 'summonRandom4': {
-      const pool = Object.values(DB).filter(c => c.type === 'unit' && c.cost === 4 && CARD_OK(c));
+      const pool = Object.values(DB).filter(c => c.type === 'unit' && c.cost === 4 + spellPower(st, seat) && CARD_OK(c));
       const c = pool[Math.floor(rand(st) * pool.length)];
       summonAt(st, seat, { iid: st.nextIid++, cid: c.id }, t.row, ev, true);
       break;
@@ -828,7 +827,7 @@ function runFx(st, seat, fx, ctx, ev) {
       dealDamage(st, b.uid, stats(st, a).atk, {}, ev);
       break;
     }
-    case 'wallDmgGY': { const dmg = p.gy.length + spellPower(st, seat); o.wall -= dmg; if (ev) ev.push({ k: 'wall', seat: 1 - seat, n: dmg }); break; }
+    case 'wallDmgGY': { const dmg = p.gy.length; o.wall -= dmg; if (ev) ev.push({ k: 'wall', seat: 1 - seat, n: dmg }); break; }
     case 'dmgRow2': {
       const r = t.row;
       if (!Number.isInteger(r) || r < 0 || r >= ROWS) fail('Wybierz rząd');
@@ -839,23 +838,21 @@ function runFx(st, seat, fx, ctx, ev) {
       const r = t.row;
       if (!Number.isInteger(r) || !(r >= 1 && r <= 4)) fail('Ogień kładziemy na rzędzie wsparcia lub ataku');
       addWeather(st, r, 'fire');
-      st.fireBonus = st.fireBonus || {};
-      st.fireBonus[r] = spellPower(st, seat);
       break;
     }
     case 'sacrifice': {
       const u = friendUnit(st, seat, t.uid);
       u.dmg = 99999;
-      drawCards(st, seat, 2, ev);
+      drawCards(st, seat, 2 + spellPower(st, seat), ev);
       break;
     }
     case 'atk4': anyUnit(st, t.uid).permA += 4 + spellPower(st, seat); break;
     case 'dmgAll7': for (const u of allUnits(st)) dealDamage(st, u.uid, 7 + spellPower(st, seat), {}, ev); break;
     case 'extraMove': friendUnit(st, seat, t.uid).moveAllow += 1; break;
     case 'zablokuj': enemyUnit(st, seat, t.uid).silenced = true; break;
-    case 'zaglada': { // zagłada: tyle obrażeń, ile różnych kosztów zaklęć zagrał właściciel
+    case 'zaglada': { // Czarodziej Zagłady: rzuca zagładę raz za każdy unikatowy koszt wcześniej zagranego zaklęcia
       const n = new Set(p.spellCosts || []).size;
-      for (const u of allUnits(st)) if (u.owner !== seat && !isTower(u)) dealDamage(st, u.uid, n, {}, ev);
+      for (let i = 0; i < n; i++) zaglada(st, seat, ev);
       break;
     }
     case 'clearWeather': st.weather = st.weather.map(() => []); break;
@@ -864,8 +861,8 @@ function runFx(st, seat, fx, ctx, ev) {
     case 'summonDeck3': {
       const picks = [];
       for (const inst of [...p.deck].reverse()) { // od wierzchu talii (koniec tablicy)
-        if (picks.length >= 3 + spellPower(st, seat)) break;
-        if (DB[inst.cid].type === 'unit' && DB[inst.cid].cost === 2) picks.push(inst);
+        if (picks.length >= 3) break;
+        if (DB[inst.cid].type === 'unit' && DB[inst.cid].cost <= 2 + spellPower(st, seat)) picks.push(inst);
       }
       p.deck = p.deck.filter(x => !picks.includes(x));
       for (const inst of picks) summonAt(st, seat, inst, t.row, ev, false);
@@ -1223,6 +1220,7 @@ function applyAction(state, seat, action, ev0) {
   processDeathQueue(st);
   retreatTchorz(st, 0);
   retreatTchorz(st, 1);
+  removeDead(st, ev); // cofnięty Tchórz mógł trafić w rząd z ujemnymi statystykami
   checkWin(st);
   return { ok: true, state: st, events: ev };
 }

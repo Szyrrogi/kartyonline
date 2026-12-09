@@ -57,7 +57,7 @@
     woda:      { rim: ['#e0f4ff', '#3b82f6', '#12305e', '#9fd3ff'], gem: '#3b82f6', tex: [5, 9] },
     ziemia:    { rim: ['#eef7c8', '#84cc16', '#2f4a0e', '#c4e35a'], gem: '#84cc16', tex: [2, 4] },
     ogien:     { rim: ['#ffe2b0', '#ef4444', '#5a0f0f', '#ff9a3c'], gem: '#ef4444', tex: [6, 3] },
-    powietrze: { rim: ['#ffffff', '#a78bfa', '#3d2c6b', '#e0d4ff'], gem: '#a78bfa', tex: [11, 7] },
+    powietrze: { rim: ['#f0fbff', '#7dd3fc', '#0c4a6e', '#bae6fd'], gem: '#7dd3fc', tex: [11, 7] },
   };
   const GOLD = ['#fff6c8', '#d9a33e', '#6b4310', '#e8b84a', '#fff2b0'];
   const COMMON_TEX = [8, 10, 4, 2];

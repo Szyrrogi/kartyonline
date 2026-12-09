@@ -59,7 +59,7 @@
 
   // Słowa kluczowe w opisie karty pogrubiamy (najdłuższe najpierw, żeby "Nieograniczony ruch" nie rozpadło się na części).
   const KEYWORDS = ['Nieograniczony ruch', 'Odporny na ataki z dystansu', 'Kontratak strzelecki', 'Atak z dystansu', 'Ataki dystansowe', 'Atak dystansowy',
-    'Ruchliwość', 'Tchórz', 'Weteran', 'Położenie', 'Moc specjalna', 'Pasywna', 'Przeładowanie', 'Zasięg', 'Ochrona', 'Ataki z dystansu'];
+    'Ruchliwość', 'Tchórz', 'Ewoluuj', 'Ochronę', 'Weteran', 'Położenie', 'Moc specjalna', 'Pasywna', 'Przeładowanie', 'Zasięg', 'Ochrona', 'Ataki z dystansu'];
   const KW_RE = new RegExp('(' + KEYWORDS.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g');
   function rich(text) {
     const frag = document.createDocumentFragment();
@@ -67,9 +67,14 @@
     String(text || '').split(KW_RE).forEach((part, i) => {
       if (!part) return;
       if (i % 2 === 1) { frag.append(el('b', { class: 'kw', text: part })); return; }
-      part.split(/(\d+)(?=[^.]*\(\+moc zaklęć\))/).forEach((seg, j) => {
-        if (!seg) return;
-        frag.append(j % 2 === 1 ? el('b', { class: 'pw-num', text: seg }) : document.createTextNode(seg));
+      // Zagłada (każda odmiana) jest słowem kluczowym: pogrubiona.
+      part.split(/(zagład[a-ząćęłńóśźż]*)/i).forEach((z, k) => {
+        if (!z) return;
+        if (k % 2 === 1) { frag.append(el('b', { class: 'kw', text: z })); return; }
+        z.split(/\*\*(.+?)\*\*/).forEach((seg, j) => {
+          if (!seg) return;
+          frag.append(j % 2 === 1 ? el('b', { class: 'pw-num', text: seg }) : document.createTextNode(seg));
+        });
       });
     });
     return frag;
@@ -77,6 +82,8 @@
 
   // Wyjaśnienia słów kluczowych – pokazywane po prawej stronie dużego podglądu karty.
   const KW_INFO = {
+    'Ewoluuj': 'Jednostka zamienia się w losową jednostkę o koszcie o 1 większym.',
+    'Ochronę': 'Blokuje najbliższe obrażenia, jakie otrzyma jednostka.',
     'Nieograniczony ruch': 'Jednostka może przesunąć się dowolnie daleko w jednej turze, a nie tylko o jeden rząd.',
     'Ruchliwość': 'Jednostka zagrana w tej turze musi się ruszyć w swojej następnej turze. Jeśli się nie ruszy, ginie na koniec tury.',
     'Atak z dystansu': 'Sięga o jeden rząd dalej i nie dostaje kontrataku od celu.',

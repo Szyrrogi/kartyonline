@@ -1018,7 +1018,7 @@
     "rarity": 2,
     "fx": "shield",
     "trig": "spell",
-    "text": "Daj jednostce ochronę."
+    "text": "Daj jednostce Ochronę."
   },
   {
     "id": "s_w3",
@@ -1062,7 +1062,7 @@
     "rarity": 2,
     "fx": "summonRandom4",
     "trig": "spell",
-    "text": "Przyzwij losową jednostkę o koszcie 4."
+    "text": "Przyzwij losową jednostkę o koszcie **4**."
   },
   {
     "id": "s_e1",
@@ -1073,7 +1073,7 @@
     "rarity": 2,
     "fx": "wallHeal5",
     "trig": "spell",
-    "text": "Zwiększ HP muru o 5 (+moc zaklęć)."
+    "text": "Zwiększ HP muru o **5**."
   },
   {
     "id": "s_e2",
@@ -1095,7 +1095,7 @@
     "rarity": 2,
     "fx": "raiseMany",
     "trig": "spell",
-    "text": "Wskrześ do 5 jednostek (+moc zaklęć) o koszcie 1 lub mniejszym."
+    "text": "Wskrześ do **5** jednostek o koszcie 1 lub mniejszym."
   },
   {
     "id": "s_e4",
@@ -1128,7 +1128,7 @@
     "rarity": 2,
     "fx": "wallDmgGY",
     "trig": "spell",
-    "text": "Zadaj murowi przeciwnika 1 obrażenie za każdą kartę na Twoim cmentarzu (+moc zaklęć)."
+    "text": "Zadaj murowi przeciwnika 1 obrażenie za każdą kartę na Twoim cmentarzu."
   },
   {
     "id": "s_f1",
@@ -1139,7 +1139,7 @@
     "rarity": 2,
     "fx": "dmgUnit2",
     "trig": "spell",
-    "text": "Zadaj 2 obrażenia (+moc zaklęć) wybranej jednostce."
+    "text": "Zadaj **2** obrażenia wybranej jednostce."
   },
   {
     "id": "s_f2",
@@ -1150,7 +1150,7 @@
     "rarity": 2,
     "fx": "sacrifice",
     "trig": "spell",
-    "text": "Poświęć jednostkę i dobierz 2 karty."
+    "text": "Poświęć jednostkę i dobierz **2** karty."
   },
   {
     "id": "s_f4",
@@ -1161,7 +1161,7 @@
     "rarity": 2,
     "fx": "dmgRow2",
     "trig": "spell",
-    "text": "Zadaj 2 obrażenia (+moc zaklęć) wszystkim jednostkom w rzędzie."
+    "text": "Zadaj **2** obrażenia wszystkim jednostkom w rzędzie."
   },
   {
     "id": "s_f5",
@@ -1172,7 +1172,7 @@
     "rarity": 2,
     "fx": "atk4",
     "trig": "spell",
-    "text": "Zwiększ siłę jednostki o 4 (+moc zaklęć)."
+    "text": "Zwiększ siłę jednostki o **4**."
   },
   {
     "id": "s_f6",
@@ -1183,7 +1183,7 @@
     "rarity": 2,
     "fx": "dmgUnit9",
     "trig": "spell",
-    "text": "Zadaj 9 obrażeń (+moc zaklęć) jednostce."
+    "text": "Zadaj **9** obrażeń jednostce."
   },
   {
     "id": "s_f7",
@@ -1194,7 +1194,7 @@
     "rarity": 2,
     "fx": "dmgAll7",
     "trig": "spell",
-    "text": "Zadaj WSZYSTKIM 7 obrażeń (+moc zaklęć)."
+    "text": "Zadaj WSZYSTKIM **7** obrażeń."
   },
   {
     "id": "s_a1",
@@ -1216,7 +1216,7 @@
     "rarity": 2,
     "fx": "draw2",
     "trig": "spell",
-    "text": "Dobierz 2 karty (+moc zaklęć)."
+    "text": "Dobierz **2** karty."
   },
   {
     "id": "s_a4",
@@ -1260,7 +1260,7 @@
     "rarity": 2,
     "fx": "summonDeck3",
     "trig": "spell",
-    "text": "Przyzwij 3 jednostki (+moc zaklęć) z talii o koszcie 2."
+    "text": "Przyzwij 3 jednostki z talii o koszcie do **2**."
   },
   {
     "id": "s_a8",
@@ -1282,7 +1282,7 @@
     "fx": "coin",
     "trig": "spell",
     "hidden": true,
-    "text": "Dodaje 1 manę (+moc zaklęć) w tej turze (dla drugiego gracza)."
+    "text": "Dodaje **1** manę w tej turze (dla drugiego gracza)."
   },
   {
     "id": "x_wieza",
@@ -1399,7 +1399,7 @@
     "tags": [],
     "trig": "play",
     "todo": false,
-    "text": "Położenie: wszystkie jednostki w tym rzędzie zmieniają się w losowe jednostki o koszcie o 1 większym.",
+    "text": "Położenie: Ewoluuj wszystkie jednostki w tym rzędzie.",
     "fx": "kameleon"
   },
   {
@@ -2415,7 +2415,7 @@
     ],
     "fx": "zaglada",
     "trig": "play",
-    "text": "Położenie: zadaj każdej wrogiej jednostce tyle obrażeń, ile różnych kosztów mają zaklęcia, które zagrałeś w tej grze."
+    "text": "Położenie: rzuca zagładę raz za każdy unikatowy koszt wcześniej zagranego zaklęcia."
   },
   {
     "id": "s_w1",
@@ -2437,7 +2437,7 @@
     "rarity": 2,
     "fx": "floodAll",
     "trig": "spell",
-    "text": "Zalej wszystkie rzędy wodą. Jednostki dostają -1/-1 (Wodnik: +1/+1)."
+    "text": "Zrób sztorm. Jednostki dostają -1/-1 (Wodnik: +1/+1)."
   },
   {
     "id": "s_f3",
@@ -2448,7 +2448,7 @@
     "rarity": 2,
     "fx": "fireRow",
     "trig": "spell",
-    "text": "Podpal dowolny rząd wsparcia lub ofensywy. Na początku każdej tury (po regeneracji) jednostki w tym rzędzie biorą 2 obrażenia (+moc zaklęć)."
+    "text": "Podpal rząd. Na początku każdej tury (po regeneracji) jednostki w tym rzędzie biorą 2 obrażenia."
   },
   {
     "id": "s_a2",
@@ -2460,16 +2460,5 @@
     "fx": "clearWeather",
     "trig": "spell",
     "text": "Usuń efekty pogodowe z planszy."
-  },
-  {
-    "id": "s_a9",
-    "name": "Uspokojenie Nieba",
-    "type": "spell",
-    "school": "air",
-    "cost": 0,
-    "rarity": 1,
-    "fx": "clearWeather",
-    "trig": "spell",
-    "text": "Usuń wszystkie efekty pogodowe z planszy."
   }
 ]
