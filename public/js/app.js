@@ -15,6 +15,14 @@
   let inGame = false;
   let lobbyMode = null;
   let FR = null;             // ostatni stan znajomych z serwera
+  let myLp = null;           // punkty rankingowe zalogowanego konta (null = brak konta)
+  function setLp(lp) { myLp = typeof lp === 'number' ? lp : null; renderLp(); }
+  function renderLp() {
+    const wrap = $('#m-lp-wrap');
+    if (!wrap) return;
+    wrap.classList.toggle('hidden', myLp == null);
+    $('#m-lp').textContent = myLp == null ? '–' : String(myLp);
+  }
   let incomingId = null;     // id wyzwania, na które czekamy na odpowiedź
   let pendingAuth = null;    // 'login' | 'register' – tryb wysłanego logowania
   let pendingAuthMsg = null; // logowanie wysłane zanim połączenie się otworzyło
@@ -243,6 +251,7 @@
         if (m.login) {
           if (m.login !== localStorage.getItem(LOGIN_KEY)) useAccount(m.login, false);
           if (m.avatar !== undefined) setAvatarLocal(m.avatar);
+          setLp(m.lp);
         } else if (isAccount()) {
           // zapamiętane logowanie wygasło na serwerze
           localStorage.removeItem(AUTH_KEY);
@@ -258,12 +267,20 @@
           pendingAuth = null;
           useAccount(m.login, inherit);
           setAvatarLocal(m.avatar);
+          setLp(m.lp);
           showScreen('menu');
           refreshMenu();
         } else if (m.avatar !== undefined) {
           setAvatarLocal(m.avatar);
+          if (!m.login) setLp(null);
         }
         break;
+      case 'rating': {
+        setLp(m.lp);
+        const sign = m.delta > 0 ? '+' : '';
+        toast(`${m.win ? 'Wygrana' : 'Przegrana'} rankingowa: ${sign}${m.delta} LP (masz ${m.lp})`);
+        break;
+      }
       case 'friends':
         FR = m;
         if (!$('#screen-friends').classList.contains('hidden')) renderFriends();
@@ -294,8 +311,8 @@
         break;
       case 'queued':
         lobbyMode = 'queue';
-        $('#lobby-title').textContent = 'Szukanie przeciwnika…';
-        $('#lobby-text').textContent = 'Jak tylko ktoś dołączy do kolejki, gra się zacznie.';
+        $('#lobby-title').textContent = m.ranked ? 'Gra rankingowa – szukanie…' : 'Szukanie przeciwnika…';
+        $('#lobby-text').textContent = m.ranked ? 'Szukamy przeciwnika z konta na ranking.' : 'Jak tylko ktoś dołączy do kolejki, gra się zacznie.';
         $('#lobby-code').classList.add('hidden');
         $('#join-box').classList.add('hidden');
         showScreen('lobby');
@@ -488,6 +505,7 @@
     renderPreview();
     $('#m-gold').textContent = store.gold;
     $('#m-dust').textContent = store.dust;
+    renderLp();
     const sel = $('#default-deck');
     sel.innerHTML = '';
     const list = deckSource();
@@ -531,6 +549,9 @@
           const deck = currentDeck(); if (deck) send({ t: 'bot', deck, level: go === 'bot-hard' ? 'hard' : 'easy' });
         } else if (go === 'queue') {
           const deck = currentDeck(); if (deck) send({ t: 'queue', deck });
+        } else if (go === 'ranked') {
+          if (!isAccount()) return toast('Gra rankingowa wymaga konta – zaloguj się');
+          const deck = currentDeck(); if (deck) send({ t: 'queue', deck, ranked: true });
         } else if (go === 'room') {
           const deck = currentDeck(); if (deck) send({ t: 'createRoom', deck });
         } else if (go === 'menu') { showScreen('menu'); refreshMenu(); }

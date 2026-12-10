@@ -6,7 +6,7 @@
   "private": true,
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test test/engine.test.js test/fuzz.test.js test/server.test.js test/social.test.js"
+    "test": "node --test test/engine.test.js test/fuzz.test.js test/server.test.js test/social.test.js test/ranking.test.js"
   },
   "engines": {
     "node": ">=18"

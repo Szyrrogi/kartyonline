@@ -206,6 +206,8 @@ select.wide { width: 100%; }
   background: linear-gradient(#ffe38a, #c8922a); padding: 6px 14px; border-radius: 999px; box-shadow: 0 3px 8px #0008;
 }
 .mode-card.bot-hard { border-color: #9b2a1c; }
+.mode-card.ranked { border-color: #c9a227; }
+.res.lp-res b { color: #ffd76a; }
 .mode-card.bot-hard .mode-ico { background: radial-gradient(circle at 40% 35%, #ffd0b0, #b0301c 60%, #3a0c05); box-shadow: 0 0 18px #ff553388, inset 0 -6px 10px #0007; }
 .mode-card.bot-hard .mode-go { background: linear-gradient(#ffb18a, #b53d1e); color: #fff; }
 .mode-card.room .mode-ico { background: radial-gradient(circle at 40% 35%, #d6f2ff, #2b7ab8 60%, #0a2a40); box-shadow: 0 0 18px #56b8ff88, inset 0 -6px 10px #0007; }

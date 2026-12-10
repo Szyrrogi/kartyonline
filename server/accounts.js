@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const CARDS = require('../shared/cards.json');
+const RANK = require('./ranking');
 
 const LOGIN_RE = /^[\p{L}\p{N}_]{3,20}$/u;
 const MAX_TOKENS = 5;          // ile równoczesnych "zapamiętanych" logowań na konto
@@ -83,6 +84,30 @@ function revokeToken(token) {
   save();
 }
 
+// Ranking: LP i liczba gier rankingowych (dla starych kont brak pól = start).
+function ratingOf(u) {
+  return { lp: typeof u.lp === 'number' ? u.lp : RANK.START_LP, games: u.rankedGames || 0 };
+}
+// Rozlicza mecz rankingowy między dwoma kontami. Zwraca nowe LP, zmianę i liczbę gier każdego.
+function recordRanked(a, b, aWon) {
+  const ra = ratingOf(a), rb = ratingOf(b);
+  const da = RANK.lpChange(ra.lp, ra.games, rb.lp, aWon);
+  const db = RANK.lpChange(rb.lp, rb.games, ra.lp, !aWon);
+  a.lp = RANK.applyLp(ra.lp, da); a.rankedGames = ra.games + 1;
+  b.lp = RANK.applyLp(rb.lp, db); b.rankedGames = rb.games + 1;
+  save();
+  const side = (u, before) => ({ lp: u.lp, delta: u.lp - before.lp, games: u.rankedGames, win: null });
+  return { a: { ...side(a, ra), win: aWon }, b: { ...side(b, rb), win: !aWon } };
+}
+// Top graczy rankingowych: tylko login, LP i liczba gier (bez haseł i tokenów).
+function topRanked(n = 20) {
+  return Object.values(load().users)
+    .filter(u => (u.rankedGames || 0) > 0)
+    .map(u => ({ login: u.login, lp: ratingOf(u).lp, games: u.rankedGames }))
+    .sort((x, y) => y.lp - x.lp || x.login.localeCompare(y.login))
+    .slice(0, n);
+}
+
 function setAvatar(user, cardId) {
   if (cardId == null) user.avatar = null;
   else {
@@ -138,5 +163,5 @@ function removeFriend(me, otherLogin) {
 
 module.exports = {
   LOGIN_RE, findUser, register, login, issueToken, byToken, revokeToken, setAvatar,
-  sendRequest, answerRequest, removeFriend, same,
+  sendRequest, answerRequest, removeFriend, same, ratingOf, recordRanked, topRanked,
 };

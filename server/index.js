@@ -44,12 +44,14 @@ app.get('/api/cardart', (req, res) => {
 });
 
 app.get('/health', (req, res) => res.json({ ok: true, matches: matches.size, players: players.size }));
+app.get('/api/ranking', (req, res) => res.json({ top: A.topRanked(20) }));
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 
 const players = new Map(); // token -> gracz
 const queue = [];          // gracze w kolejce do szybkiej gry
+const rankedQueue = [];    // zalogowani gracze w kolejce rankingowej (tylko konta)
 const rooms = new Map();   // kod pokoju -> gracz-host
 const matches = new Map(); // id -> mecz
 
@@ -117,6 +119,11 @@ function endChallenge(ch, msg) {
   if (ch.to.inChal === ch) ch.to.inChal = null;
   send(ch.from.ws, { t: 'challengeEnd', msg });
   send(ch.to.ws, { t: 'challengeEnd', msg });
+}
+// LP konta zalogowanego gracza (null dla gościa).
+function lpOf(login) {
+  const u = login ? A.findUser(login) : null;
+  return u ? A.ratingOf(u).lp : null;
 }
 function cleanName(n) {
   const s = String(n || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20);
@@ -187,7 +194,7 @@ function roomCode() {
 }
 
 // ---------- mecze ----------
-function startMatch(a, b) {
+function startMatch(a, b, opts = {}) {
   if (Math.random() < 0.5) [a, b] = [b, a];          // losowo kto zaczyna (seat 0)
   const id = crypto.randomBytes(6).toString('hex');
   const seed = crypto.randomInt(1, 2 ** 31);
@@ -199,13 +206,16 @@ function startMatch(a, b) {
     names: [a.name, b.name],
     seed,
   });
-  const m = { id, players: [a, b], state: st, timerKey: '', timer: null, spectators: new Map() };
+  // Mecz rankingowy: loginy zapamiętane od razu (gracz może się wylogować w trakcie).
+  const ranked = !!opts.ranked && !!a.login && !!b.login;
+  const m = { id, players: [a, b], state: st, timerKey: '', timer: null, spectators: new Map(),
+    ranked, logins: ranked ? [a.login, b.login] : null };
   matches.set(id, m);
   a.match = m; a.seat = 0;
   b.match = m; b.seat = 1;
   a.queued = false; b.queued = false;
   for (const p of [a, b]) {
-    send(p.ws, { t: 'match', seat: p.seat, view: view(st, p.seat), opp: { name: m.players[1 - p.seat].name, faction: m.players[1 - p.seat].deck.faction, school: m.players[1 - p.seat].deck.school, bot: !!m.players[1 - p.seat].bot } });
+    send(p.ws, { t: 'match', seat: p.seat, ranked, view: view(st, p.seat), opp: { name: m.players[1 - p.seat].name, faction: m.players[1 - p.seat].deck.faction, school: m.players[1 - p.seat].deck.school, bot: !!m.players[1 - p.seat].bot } });
   }
   for (const p of [a, b]) { stopWatching(p); presenceChanged(p); }
   scheduleTimer(m);
@@ -233,7 +243,19 @@ function finish(m) {
   }
   m.spectators.clear();
   matches.delete(m.id);
+  if (m.ranked && m.state.winner != null) settleRanked(m);
   for (const p of m.players) presenceChanged(p);
+}
+
+// Rozliczenie LP po meczu rankingowym; każdy gracz dostaje swoje LP i zmianę.
+function settleRanked(m) {
+  const ua = A.findUser(m.logins[0]), ub = A.findUser(m.logins[1]);
+  if (!ua || !ub) return;
+  const r = A.recordRanked(ua, ub, m.state.winner === 0);
+  const sides = [r.a, r.b];
+  m.players.forEach((p, seat) => {
+    send(p.ws, { t: 'rating', lp: sides[seat].lp, delta: sides[seat].delta, games: sides[seat].games, win: sides[seat].win });
+  });
 }
 
 // Akcja gracza (także automatyczna z timera).
@@ -287,6 +309,8 @@ function scheduleTimer(m) {
 function leaveQueues(p) {
   const i = queue.indexOf(p);
   if (i >= 0) queue.splice(i, 1);
+  const r = rankedQueue.indexOf(p);
+  if (r >= 0) rankedQueue.splice(r, 1);
   for (const [code, host] of rooms) if (host === p) rooms.delete(code);
   p.queued = false;
 }
@@ -295,6 +319,17 @@ function tryPair() {
   while (queue.length >= 2) {
     const a = queue.shift(), b = queue.shift();
     startMatch(a, b);
+  }
+}
+// Kolejka rankingowa: FIFO, ale nigdy ten sam konto sam ze sobą.
+function tryPairRanked() {
+  while (rankedQueue.length >= 2) {
+    const a = rankedQueue[0];
+    const j = rankedQueue.findIndex((q, i) => i > 0 && !A.same(q.login, a.login));
+    if (j < 0) return;
+    const b = rankedQueue.splice(j, 1)[0];
+    rankedQueue.shift();
+    startMatch(a, b, { ranked: true });
   }
 }
 
@@ -346,7 +381,7 @@ function handle(ws, msg, getMe, setMe) {
       clearTimeout(old.dcTimer);
       const au = A.byToken(msg.auth);
       if (au && !old.login) attachAccount(old, au);
-      send(ws, { t: 'welcome', token: old.token, name: old.name, back: true, login: old.login, avatar: old.avatar });
+      send(ws, { t: 'welcome', token: old.token, name: old.name, back: true, login: old.login, avatar: old.avatar, lp: lpOf(old.login) });
       if (old.login) send(ws, friendsView(old.login));
       presenceChanged(old);
       if (old.match) {
@@ -363,7 +398,7 @@ function handle(ws, msg, getMe, setMe) {
     setMe(p);
     const au = A.byToken(msg.auth);
     if (au) attachAccount(p, au);
-    send(ws, { t: 'welcome', token, name: p.name, back: false, login: p.login, avatar: p.avatar });
+    send(ws, { t: 'welcome', token, name: p.name, back: false, login: p.login, avatar: p.avatar, lp: lpOf(p.login) });
     if (p.login) send(ws, friendsView(p.login));
     return;
   }
@@ -380,11 +415,12 @@ function handle(ws, msg, getMe, setMe) {
     const r = msg.t === 'register' ? A.register(msg.login, msg.password) : A.login(msg.login, msg.password);
     if (r.error) return send(ws, { t: 'error', msg: r.error });
     attachAccount(p, r.user);
-    send(ws, { t: 'account', login: p.login, avatar: p.avatar, authToken: A.issueToken(r.user) });
+    send(ws, { t: 'account', login: p.login, avatar: p.avatar, lp: lpOf(p.login), authToken: A.issueToken(r.user) });
     return send(ws, friendsView(p.login));
   }
   if (msg.t === 'logout') {
     A.revokeToken(msg.auth);
+    leaveQueues(p);           // wylogowany nie zostaje w kolejce rankingowej
     detachAccount(p);
     return send(ws, { t: 'account', login: null, avatar: null, authToken: null });
   }
@@ -484,12 +520,18 @@ function handle(ws, msg, getMe, setMe) {
 
   if (msg.t === 'queue' || msg.t === 'createRoom' || msg.t === 'joinRoom') {
     if (p.match) return send(ws, { t: 'error', msg: 'Jesteś już w meczu' });
+    if (msg.t === 'queue' && msg.ranked && !p.login) return send(ws, { t: 'error', msg: 'Gra rankingowa wymaga konta' });
     const c = cleanDeck(msg.deck);
     if (!c || c.error) return send(ws, { t: 'error', msg: c ? c.error : 'Brak talii' });
     if (!p.login && !isStarter(c.deck)) return send(ws, { t: 'error', msg: GUEST_DECK_MSG });
     p.deck = c.deck;
     leaveQueues(p);
-    if (msg.t === 'queue') {
+    if (msg.t === 'queue' && msg.ranked) {
+      rankedQueue.push(p);
+      p.queued = true;
+      send(ws, { t: 'queued', ranked: true });
+      tryPairRanked();
+    } else if (msg.t === 'queue') {
       queue.push(p);
       p.queued = true;
       send(ws, { t: 'queued' });
@@ -557,4 +599,4 @@ if (require.main === module) {
   server.listen(PORT, () => console.log(`Gra działa na http://localhost:${PORT}`));
 }
 
-module.exports = { server, startMatch, matches };
+module.exports = { server, startMatch, matches, rankedQueue };
