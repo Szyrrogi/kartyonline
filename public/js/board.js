@@ -1192,6 +1192,15 @@
   }
   function playFx(events, ghosts, rects) {
     const at = hitTimes(events);
+    // Obrażenia od zaklęcia spadają dopiero, gdy kula doleci (czas lotu jak w Anim.spell).
+    const SPELL_FLIGHT = 620;
+    (events || []).forEach((ev, i) => {
+      if (ev.k !== 'spell') return;
+      for (let j = i + 1; j < events.length && events[j].k !== 'spell'; j++) {
+        const e = events[j];
+        if (e.k === 'dmg' && e.uid != null && !at.has(e.uid)) at.set(e.uid, SPELL_FLIGHT);
+      }
+    });
     let drawIdx = 0;
     const deckRect = (seatOf) => { const d = document.querySelector('.deck-pile.' + (seatOf === seat ? 'me' : 'opp')); return d ? d.getBoundingClientRect() : null; };
     const handRect = (seatOf) => { const el = seatOf === seat ? document.querySelector('#game-bottom .hand') : document.querySelector('#game-top'); return el ? el.getBoundingClientRect() : null; };
@@ -1233,7 +1242,13 @@
       if (ev.k === 'spell') {
         const sch = (cardDef(ev.cid) || {}).school;
         const from = ev.seat === seat ? document.querySelector('#game-bottom .hand') : document.querySelector('#game-top');
-        const to = document.getElementById('board');
+        const board = document.getElementById('board');
+        // Cel: pierwsza jednostka trafiona przez to zaklęcie; bez celu kula leci w środek planszy.
+        let targetEl = null;
+        for (let j = events.indexOf(ev) + 1; j < events.length && events[j].k !== 'spell'; j++) {
+          if (events[j].k === 'dmg') { targetEl = nodeOf(events[j].uid); if (targetEl) break; }
+        }
+        const to = targetEl || board;
         if (from && to) { window.Anim.flash(sch); window.Anim.spell(sch, from.getBoundingClientRect(), to.getBoundingClientRect(), { power: 1.1 }); }
       }
       if (ev.k === 'turn') sfx('turn');

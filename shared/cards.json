@@ -64,14 +64,16 @@
   },
   {
     "id": "n_imp",
-    "name": "Gobliński Pachołek",
+    "name": "Mały Niedźwiedź",
     "type": "unit",
     "faction": "neutral",
     "cost": 1,
     "atk": 2,
     "hp": 1,
     "rarity": 1,
-    "tags": [],
+    "tags": [
+      "Zwierzę"
+    ],
     "text": ""
   },
   {
@@ -113,8 +115,7 @@
     "fx": "kamikaze",
     "trig": "turnStart",
     "act": false,
-    "text": "Na początku tury zadaj 3 obrażenia wszystkim jednostkom w swoim rzędzie oraz w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 6. (Na razie nieaktywne.)",
-    "partial": true
+    "text": "Na początku tury zadaj 3 obrażenia wszystkim jednostkom w swoim rzędzie oraz w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 6."
   },
   {
     "id": "n_szlam",
@@ -154,7 +155,7 @@
     "tags": [],
     "fx": "suport",
     "trig": "passive",
-    "text": "Pozostałe jednostki w rzędzie otrzymują +1 zdrowia."
+    "text": "Pozostałe jednostki w rzędzie otrzymują +1 zdrowia. Przeładowanie: zamiast tego +2 zdrowia."
   },
   {
     "id": "n_wkurzator",
@@ -267,8 +268,7 @@
     "fx": "czart",
     "trig": "active",
     "act": true,
-    "text": "Moc specjalna: zadaj 3 obrażenia wszystkim jednostkom w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 6. (Na razie nieaktywne.)",
-    "partial": true
+    "text": "Moc specjalna: zadaj 3 obrażenia wszystkim jednostkom w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 6."
   },
   {
     "id": "n_laki",
@@ -2460,5 +2460,51 @@
     "fx": "clearWeather",
     "trig": "spell",
     "text": "Usuń efekty pogodowe z planszy."
+  },
+  {
+    "id": "n_przeklety_pirat",
+    "name": "Przeklęty Pirat",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 2,
+    "atk": 2,
+    "hp": 2,
+    "rarity": 1,
+    "tags": [
+      "Pirat"
+    ],
+    "fx": "przeklety",
+    "trig": "revive",
+    "todo": false,
+    "text": "Po wskrzeszeniu dostaje na stałe +1/+1."
+  },
+  {
+    "id": "b_profesor",
+    "name": "Profesor",
+    "type": "unit",
+    "faction": "barb",
+    "cost": 6,
+    "atk": 4,
+    "hp": 5,
+    "rarity": 2,
+    "tags": [
+      "Barbarzyńca"
+    ],
+    "fx": "profesor",
+    "trig": "play",
+    "todo": false,
+    "text": "Położenie: aktywuje Przeładowanie do końca gry."
+  },
+  {
+    "id": "s_w8",
+    "name": "Głębinowa Dobra",
+    "type": "spell",
+    "school": "water",
+    "cost": 3,
+    "rarity": 2,
+    "fx": "drawBig",
+    "trig": "spell",
+    "todo": false,
+    "text": "Dobierz kartę o koszcie 6, 7 lub 8 z talii."
   }
 ]

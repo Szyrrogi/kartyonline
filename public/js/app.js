@@ -105,7 +105,7 @@
     'Położenie': 'Efekt uruchamia się, gdy jednostka zostaje wystawiona na pole bitwy.',
     'Moc specjalna': 'Aktywna zdolność: uruchamiasz ją kulą przy jednostce, zużywa jej akcję w turze.',
     'Pasywna': 'Efekt działa stale, bez aktywowania.',
-    'Przeładowanie': 'Mocniejsza wersja efektu, aktywowana przez inną kartę (na razie nieaktywna).',
+    'Przeładowanie': 'Mocniejsza wersja efektu. Aktywna od zagrania Profesora do końca gry.',
     'Zasięg': 'Zwiększa zasięg ataku z dystansu o jeden rząd.',
     'Ochrona': 'Blokuje najbliższe obrażenia, jakie otrzyma jednostka.',
   };

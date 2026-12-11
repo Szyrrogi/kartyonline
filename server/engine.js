@@ -122,6 +122,7 @@ function summonAt(st, seat, inst, row, ev, strict = false) {
   else { for (let i = 0; i < ROWS; i++) if (ok(i)) { r = i; break; } }
   if (r == null) return null;
   const u = mkUnit(st, inst, seat, r);
+  if (inst.fromGy && DB[inst.cid].fx === 'przeklety') { u.permA += 1; u.permH += 1; } // Przeklęty Pirat: po wskrzeszeniu +1/+1 na stałe
   if (ev) ev.push({ k: 'summon', uid: u.uid, cid: u.cid, seat });
   return u;
 }
@@ -186,6 +187,7 @@ function takeFromGy(st, seat, idxs, pred, max) {
     if (picks.includes(inst)) fail('Ta sama karta wybrana dwa razy');
     picks.push(inst);
   }
+  for (const x of picks) x.fromGy = true; // wskrzeszone (np. Przeklęty Pirat dostaje bonus)
   p.gy = p.gy.filter(x => !picks.includes(x));
   return picks;
 }
@@ -260,7 +262,7 @@ function stats(st, u) {
     if (x.uid === u.uid || x.owner !== seat) continue;
     const cx = eff(x);
     if (cx.fx === 'buff' && c.cost <= 1) { bonA += 1; bonH += 1; }
-    if (cx.fx === 'suport' && x.row === row) bonH += 1;
+    if (cx.fx === 'suport' && x.row === row) bonH += st.players[seat].reload ? 2 : 1; // Przeładowanie: +2 zamiast +1
   }
 
   let hpMax = baseHp + u.permH + u.eotH + bonH;
@@ -459,7 +461,7 @@ function beginTurn(st, ev) {
     if (DB[u.cid].fx !== 'kamikaze') continue;
     for (const r of [u.row, frontRow(s, u.row)]) {
       if (r == null) continue;
-      for (const id of [...st.rows[r].units]) dealDamage(st, id, 3, {}, ev);
+      for (const id of [...st.rows[r].units]) dealDamage(st, id, p.reload ? 6 : 3, {}, ev);
     }
   }
   st.phase = 'play';
@@ -615,7 +617,7 @@ function elemArrive(st, seat, u, x, ev) {
     if (ok.length) {
       const pick = ok[Math.floor(rand(st) * ok.length)];
       p.gy.splice(pick.k, 1);
-      summonAt(st, seat, { iid: pick.inst.iid, cid: pick.inst.cid }, u.row, ev, false);
+      summonAt(st, seat, { iid: pick.inst.iid, cid: pick.inst.cid, fromGy: true }, u.row, ev, false);
     }
     return;
   }
@@ -677,6 +679,15 @@ function runFx(st, seat, fx, ctx, ev) {
   switch (fx) {
     case 'pirat': p.coins += 2; break;
     case 'coin': p.mana += 1 + spellPower(st, seat); break;
+    case 'profesor': p.reload = true; break; // Przeładowanie aktywne do końca gry
+    case 'drawBig': { // dobiera pierwszą kartę o koszcie 6, 7 lub 8 z talii
+      const idx = [...p.deck.keys()].reverse().find(i => [6, 7, 8].includes(DB[p.deck[i].cid].cost));
+      if (idx == null) break;
+      const [inst] = p.deck.splice(idx, 1);
+      if (p.hand.length >= HAND_MAX) p.gy.push(inst); else p.hand.push(inst);
+      if (ev) ev.push({ k: 'draw', seat, iid: inst.iid });
+      break;
+    }
     case 'armata': {
       const x = Math.max(0, t.x | 0);
       payCoins(p, x);
@@ -806,7 +817,12 @@ function runFx(st, seat, fx, ctx, ev) {
     }
     case 'zywiol3': summonElemental(st, seat, 3, ELEM_BY_SCHOOL[p.school] || null, srcRow(st, ctx), ev); break;
     case 'summonRandom4': {
-      const pool = Object.values(DB).filter(c => c.type === 'unit' && c.cost === 4 + spellPower(st, seat) && CARD_OK(c));
+      // koszt 4 + moc zaklęć; gdy takiej jednostki brak, bierzemy najbliższy niższy koszt, który ma jednostki
+      let pool = [];
+      for (let cost = 4 + spellPower(st, seat); cost >= 1 && !pool.length; cost--) {
+        pool = Object.values(DB).filter(c => c.type === 'unit' && c.cost === cost && CARD_OK(c));
+      }
+      if (!pool.length) break;
       const c = pool[Math.floor(rand(st) * pool.length)];
       summonAt(st, seat, { iid: st.nextIid++, cid: c.id }, t.row, ev, true);
       break;
@@ -1123,7 +1139,7 @@ function ability(st, seat, uid, t, ev) {
       const rows = c.fx === 'kamikaze' ? [u.row, frontRow(seat, u.row)] : [frontRow(seat, u.row)];
       for (const r of rows) {
         if (r == null) continue;
-        for (const id of [...st.rows[r].units]) dealDamage(st, id, 3, {}, ev);
+        for (const id of [...st.rows[r].units]) dealDamage(st, id, p.reload ? 6 : 3, {}, ev);
       }
       break;
     }
@@ -1150,6 +1166,7 @@ function gyRevive(st, seat, idx, row, ev) {
   if (!def || def.fx !== 'karma') fail('Tylko Karmę można wskrzesić z cmentarza');
   payCoins(p, 2);
   p.gy = p.gy.filter(x => x !== inst);
+  inst.fromGy = true;
   summonAt(st, seat, inst, row, ev, true);
   log(st, `${p.name} wskrzesza Karmę za 2 many`);
 }

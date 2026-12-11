@@ -840,3 +840,39 @@ test('water weather: -1/-1 for units in the flooded row, Wodnik gets +1/+1', () 
   assert.equal(stats(st, w).atk, DB['n_pirat'].atk + 1);
 });
 
+
+test('Przeklęty Pirat: after being revived gets a permanent +1/+1', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3;
+  st.players[p].gy.push({ iid: st.nextIid++, cid: 'n_przeklety_pirat' });
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'h_medyk' });
+  giveMana(st, p, 5);
+  st = act(st, p, { type: 'play', h: 0, row, t: { gy: 0, row } }).state;
+  const u = Object.values(st.units).find(x => x.cid === 'n_przeklety_pirat');
+  assert.ok(u, 'pirat wskrzeszony');
+  assert.equal(stats(st, u).atk, 3);
+  assert.equal(stats(st, u).hp, 3);
+});
+
+test('Profesor enables Przeładowanie for the rest of the game (flag set)', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3;
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'b_profesor' });
+  giveMana(st, p, 6);
+  st = act(st, p, { type: 'play', h: 0, row }).state;
+  assert.equal(st.players[p].reload, true);
+});
+
+test('Wodna Dobra draws the first card of cost 6-8 from the deck', () => {
+  let st = started();
+  const p = st.active;
+  st.players[p].deck.push({ iid: st.nextIid++, cid: 'b_profesor' });
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_w8' });
+  giveMana(st, p, 3);
+  const before = st.players[p].hand.length;
+  st = act(st, p, { type: 'play', h: 0 }).state;
+  assert.equal(st.players[p].hand.length, before - 1 + 1);
+  assert.ok(st.players[p].hand.some(i => i.cid === 'b_profesor'));
+});

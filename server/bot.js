@@ -169,11 +169,13 @@ function pickAction(st, seat, level, rnd = Math.random) {
     const pool = enemies.length ? enemies : Object.values(st.units).filter(u => !DB[u.cid].tower);
     const score = (u) => (stats(st, u).cur <= st.pending.dmg ? 100 : 0) + stats(st, u).atk;
     pool.sort((x, y) => score(y) - score(x));
+    if (!pool.length) return null; // brak celów: nie ma czym odpowiedzieć (nie przerywamy obsługi gry)
     return { type: 'pickTarget', uid: pool[0].uid };
   }
   if (st.pending && st.pending.kind === 'elem' && st.pending.seat === seat) {
     const pool = st.pending.cands.map(uid => st.units[uid]).filter(Boolean);
     pool.sort((x, y) => stats(st, y).atk - stats(st, x).atk);
+    if (!pool.length) return null;
     return { type: 'pickTarget', uid: pool[0].uid };
   }
   if (st.pending && st.pending.kind === 'order' && st.pending.seat === seat) {
@@ -189,18 +191,46 @@ function pickAction(st, seat, level, rnd = Math.random) {
   ];
   const pc = POWER_COSTS[st.players[seat].powerStage];
   if (pc != null && st.players[seat].mana >= pc) cands.push({ type: 'power', score: 4 });
-  const valid = [];
+  // Każdą legalną akcję sprawdzamy na kopii stanu (applyAction klonuje) i oceniamy wynikową pozycję.
+  // Akcja jest warta wykonania, tylko jeśli poprawia pozycję; w przeciwnym razie bot kończy turę.
+  const base = evaluate(st, seat);
+  const good = [];
   for (const c of cands) {
     const { score, ...action } = c;
     const r = applyAction(st, seat, action);
-    if (r.ok) valid.push({ action, score: score || 0 });
+    if (!r.ok) continue;
+    const gain = evaluate(r.state, seat) - base;
+    if (gain > 0.01 || r.state.winner === seat) good.push({ action, gain, tie: score || 0 });
   }
-  if (!valid.length) return { type: 'end' };
-  valid.sort((a, b) => b.score - a.score);
+  if (!good.length) return { type: 'end' };
+  good.sort((a, b) => (b.gain + b.tie * 0.001) - (a.gain + a.tie * 0.001));
   if (level === 'easy' && rnd() < 0.35) {
-    return valid[Math.floor(rnd() * valid.length)].action;
+    return good[Math.floor(rnd() * good.length)].action;
   }
-  return valid[0].action;
+  return good[0].action;
 }
 
-module.exports = { randomDeck, pickAction };
+// Ocena pozycji z punktu widzenia `seat`: jednostki (HP + atak), mur, karty w ręce.
+function evaluate(st, seat) {
+  if (st.winner === seat) return 100000;
+  if (st.winner != null) return -100000;
+  let v = 0;
+  for (const u of Object.values(st.units)) {
+    if (DB[u.cid].tower) continue;
+    const s = stats(st, u);
+    // postęp w stronę muru wroga: gracz 0 idzie do rzędu 5, gracz 1 do rzędu 0
+    const toGoal = u.owner === 0 ? RULES.ROWS - 1 - u.row : u.row; // rzędów do muru wroga
+    const adv = (RULES.ROWS - 1) - toGoal;
+    // jednostka tuż przy murze wroga może wygrać następnym ruchem
+    const threat = toGoal === 1 ? 6 : 0;
+    const val = Math.max(0, s.cur) + s.atk * 1.6 + (s.range > 1 ? 1 : 0) + adv * 0.3 + threat;
+    v += u.owner === seat ? val : -val;
+  }
+  const me = st.players[seat], op = st.players[1 - seat];
+  // mur liczy się tylko do zera: dalsze trafianie w zniszczony mur nic nie daje
+  v += (Math.max(0, me.wall) - Math.max(0, op.wall)) * 1.5;
+  v += (me.hand.length - op.hand.length) * 1.5;
+  return v;
+}
+
+module.exports = { randomDeck, pickAction, evaluate };
