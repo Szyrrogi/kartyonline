@@ -2069,3 +2069,19 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .coin-ask .coin-chip.on { transform: translateY(-3px) scale(1.12); border-color: #2f7a1f; box-shadow: 0 0 0 3px #59d17a, 0 4px 10px rgba(0, 0, 0, .4); }
 .coin-ask .coin-preview { margin: 4px 0 14px; font-size: 16px; font-weight: 700; color: #3b2a10; }
 .coin-ask .row { justify-content: center; }
+
+/* liczba podniesiona Mocą zaklęć */
+.card .pw-num.sp-up { color: #7dffa0 !important; text-shadow: 0 0 6px rgba(80, 255, 140, .7); }
+
+/* wyciszona jednostka (Zablokuj Jednostkę) */
+.bu.silenced { filter: saturate(.35) brightness(.85); }
+.bu .silenced-tag {
+  position: absolute; left: 50%; top: 38%; transform: translateX(-50%); z-index: 6; white-space: nowrap;
+  padding: 1px 6px; border-radius: 8px; font: 700 10px/1.4 system-ui, sans-serif; color: #e8ecff;
+  background: rgba(40, 45, 70, .92); border: 1px solid #8a93c9; pointer-events: none;
+}
+.card.big.silenced .text { text-decoration: line-through; opacity: .55; }
+.preview-silenced {
+  margin-top: 6px; padding: 4px 10px; border-radius: 8px; font-weight: 700; color: #e8ecff;
+  background: rgba(40, 45, 70, .92); border: 1px solid #8a93c9; text-align: center;
+}

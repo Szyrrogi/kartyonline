@@ -692,7 +692,7 @@
     "tags": [],
     "fx": "wampirPusty",
     "trig": "passive",
-    "text": "Ta jednostka otrzymuje +2/2, gdy nie masz kart na ręce."
+    "text": "Ta jednostka otrzymuje +2/+2, gdy nie masz kart na ręce."
   },
   {
     "id": "c_wampir",
@@ -714,12 +714,12 @@
     "faction": "necro",
     "cost": 5,
     "atk": 2,
-    "hp": 6,
+    "hp": 2,
     "rarity": 1,
     "tags": [],
     "fx": "buff",
     "trig": "passive",
-    "text": "Twoje jednostki o koszcie 1 i mniejszym w tym rzędzie i w rzędzie przed nim otrzymują +1/1."
+    "text": "Twoje jednostki o koszcie 1 i mniejszym w tym rzędzie i w rzędzie przed nim otrzymują +1/+1."
   },
   {
     "id": "c_nekromanta",
@@ -831,7 +831,7 @@
     "tags": [],
     "fx": "krasnalHome",
     "trig": "passive",
-    "text": "Ta jednostka otrzymuje +1/1, gdy znajduje się na Twoich startowych rzędach."
+    "text": "Ta jednostka otrzymuje +1/+1, gdy znajduje się na Twoich startowych rzędach."
   },
   {
     "id": "d_asasyn",
@@ -845,7 +845,7 @@
     "tags": [],
     "fx": "asasyn",
     "trig": "passive",
-    "text": "Ta jednostka otrzymuje +1/1, gdy jest na startowych rzędach przeciwnika."
+    "text": "Ta jednostka otrzymuje +1/+1, gdy jest na startowych rzędach przeciwnika."
   },
   {
     "id": "d_skala",
@@ -1448,7 +1448,7 @@
     "tags": [],
     "trig": "passive",
     "todo": false,
-    "text": "Jeżeli jest sama w rzędzie, otrzymuje +2/2.",
+    "text": "Jeżeli jest sama w rzędzie, otrzymuje +2/+2.",
     "fx": "mantykora"
   },
   {
@@ -1478,7 +1478,7 @@
     "tags": [],
     "trig": "play",
     "todo": false,
-    "text": "Położenie: daj wybranej jednostce +3/3.",
+    "text": "Położenie: daj wybranej jednostce +3/+3.",
     "fx": "chimera"
   },
   {
@@ -1493,7 +1493,7 @@
     "tags": [],
     "trig": "passive",
     "todo": false,
-    "text": "Gdy ta jednostka kogoś zabije, dostaje permanentnie +1/1.",
+    "text": "Gdy ta jednostka kogoś zabije, dostaje permanentnie +1/+1.",
     "fx": "pozeracz"
   },
   {
@@ -1523,7 +1523,7 @@
     "tags": [],
     "trig": "play",
     "todo": false,
-    "text": "Położenie: jeżeli masz w ręce anioła, ta jednostka dostaje +1/1.",
+    "text": "Położenie: jeżeli masz w ręce anioła, ta jednostka dostaje +1/+1.",
     "fx": "jaskolka"
   },
   {
@@ -1920,7 +1920,7 @@
     "moveAny": false,
     "fx": "przewodnik",
     "trig": "passive",
-    "text": "Ta jednostka otrzymuje +3/3, gdy w jej rzędzie są co najmniej 3 Twoje Pustynne Przewodniki (licząc ją)."
+    "text": "Ta jednostka otrzymuje +3/+3, gdy w jej rzędzie są co najmniej 3 Twoje Pustynne Przewodniki (licząc ją)."
   },
   {
     "id": "k_kupiec",
@@ -2036,7 +2036,7 @@
     "hidden": true,
     "tchorz": true,
     "fx": "weteranBuff11",
-    "text": "Tchórz. Weteran: daj +1/1 losowej jednostce."
+    "text": "Tchórz. Weteran: daj +1/+1 losowej jednostce."
   },
   {
     "type": "unit",
@@ -2085,7 +2085,12 @@
     "hp": 1,
     "hidden": true,
     "fx": "nasienie",
-    "text": "Położenie: zasadź losowe drzewo."
+    "text": "Położenie: zasadź losowe drzewo.",
+    "refs": [
+      "t_drzewo_karta",
+      "t_drzewo_mana",
+      "t_drzewo_wzmoc"
+    ]
   },
   {
     "type": "unit",
@@ -2188,7 +2193,10 @@
     "atk": 1,
     "hp": 1,
     "fx": "ogrodnik",
-    "text": "Położenie: przyzwij Drzewo."
+    "text": "Położenie: przyzwij Drzewo.",
+    "refs": [
+      "t_drzewo_karta"
+    ]
   },
   {
     "type": "unit",
@@ -2217,7 +2225,7 @@
     "atk": 2,
     "hp": 3,
     "fx": "druidGaju",
-    "text": "Twoje Drzewa mają +1/1."
+    "text": "Twoje Drzewa mają +1/+1."
   },
   {
     "type": "unit",
@@ -2338,7 +2346,10 @@
     "atk": 2,
     "hp": 3,
     "fx": "szaman",
-    "text": "Położenie: przemień wybrane Drzewo w Enta."
+    "text": "Położenie: przemień wybrane Drzewo w Enta.",
+    "refs": [
+      "b_ent"
+    ]
   },
   {
     "type": "unit",
@@ -2352,7 +2363,13 @@
     "atk": 1,
     "hp": 3,
     "fx": "nasiennik",
-    "text": "Położenie: wtasuj do talii 2 nasiona (po dobraniu zasadzisz drzewo)."
+    "text": "Położenie: wtasuj do talii 2 nasiona (po dobraniu zasadzisz drzewo).",
+    "refs": [
+      "b_nasienie",
+      "t_drzewo_karta",
+      "t_drzewo_mana",
+      "t_drzewo_wzmoc"
+    ]
   },
   {
     "type": "unit",
@@ -2383,7 +2400,7 @@
     "atk": 1,
     "hp": 1,
     "fx": "kransoluDef",
-    "text": "Gdy znajduje się w rzędzie obrony, otrzymuje +5/5."
+    "text": "Gdy znajduje się w rzędzie obrony, otrzymuje +5/+5."
   },
   {
     "type": "unit",
@@ -2413,7 +2430,7 @@
     "atk": 2,
     "hp": 2,
     "fx": "nekroSzkielet",
-    "text": "Gdy zagrywasz Szkieleta, dodaj do ręki kolejnego Szkieleta."
+    "text": "Gdy zagrywasz Szkieleta, dodaj do ręki losowego Szkieleta."
   },
   {
     "id": "k_czarodziej",
@@ -2440,7 +2457,7 @@
     "rarity": 2,
     "fx": "waterRow",
     "trig": "spell",
-    "text": "Połóż sztorm na wybrany rząd ofensywy lub wsparcia. Jednostki w rzędzie dostają -1/-1 (Wodnik: +1/1)."
+    "text": "Połóż sztorm na wybrany rząd ofensywy lub wsparcia. Jednostki w rzędzie dostają -1/-1 (Wodnik: +1/+1)."
   },
   {
     "id": "s_w7",
@@ -2451,7 +2468,7 @@
     "rarity": 2,
     "fx": "floodAll",
     "trig": "spell",
-    "text": "Połóż sztorm na wszystkie rzędy. Jednostki dostają -1/-1 (Wodnik: +1/1)."
+    "text": "Połóż sztorm na wszystkie rzędy. Jednostki dostają -1/-1 (Wodnik: +1/+1)."
   },
   {
     "id": "s_f3",
@@ -2490,7 +2507,7 @@
     "fx": "przeklety",
     "trig": "revive",
     "todo": false,
-    "text": "Wodnik 1. Po każdym wskrzeszeniu ta jednostka dostaje na stałe +1/1 (bonusy się sumują).",
+    "text": "Wodnik 1. Po każdym wskrzeszeniu ta jednostka dostaje na stałe +1/+1 (bonusy się sumują).",
     "wodnik": true
   },
   {

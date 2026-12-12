@@ -71,7 +71,29 @@
   // Odmiana w tekście karty -> hasło podstawowe (w panelu słów kluczowych zawsze mianownik).
   const KW_CANON = { 'Ochronę': 'Ochrona', 'sztorm': 'Sztorm' };
   const KW_RE = new RegExp('(' + KEYWORDS.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g');
-  function rich(text) {
+  // Odmiana po liczbie: 1 karta, 2–4 karty, 5+ kart (i tak samo „punkt”).
+  const PLURAL = [[/^(\s*)(karty|kart|kartę|karta)\b/, ['kartę', 'karty', 'kart']], [/^(\s*)(punkty|punktów|punkt)\b/, ['punkt', 'punkty', 'punktów']]];
+  function plForm(n, forms) { if (n === 1) return forms[0]; const d = n % 10, dd = n % 100; return d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? forms[1] : forms[2]; }
+  // Tekst z Mocą zaklęć: każda liczba w **…** rośnie o sp; zwraca listę [tekst, czyLiczba, czyZmieniona].
+  function spParts(text, sp) {
+    const out = [];
+    const segs = String(text || '').split(/\*\*(.+?)\*\*/);
+    for (let j = 0; j < segs.length; j++) {
+      let seg = segs[j];
+      if (j % 2 === 1) {
+        const n = Number(seg);
+        const up = sp > 0 && Number.isFinite(n);
+        const v = up ? n + sp : n;
+        out.push([up ? String(v) : seg, true, up]);
+        if (up && j + 1 < segs.length) {
+          for (const [re, forms] of PLURAL) { const m = segs[j + 1].match(re); if (m) { segs[j + 1] = m[1] + plForm(v, forms) + segs[j + 1].slice(m[0].length); break; } }
+        }
+      } else if (seg) out.push([seg, false, false]);
+    }
+    return out;
+  }
+  function spText(text, sp) { return spParts(text, sp).map(p => p[0]).join(''); }
+  function rich(text, sp) {
     const frag = document.createDocumentFragment();
     // Liczby zmieniane mocą zaklęć pogrubiamy na złoto.
     String(text || '').split(KW_RE).forEach((part, i) => {
@@ -81,10 +103,9 @@
       part.split(/(zagład[a-ząćęłńóśźż]*)/i).forEach((z, k) => {
         if (!z) return;
         if (k % 2 === 1) { frag.append(el('b', { class: 'kw', text: z })); return; }
-        z.split(/\*\*(.+?)\*\*/).forEach((seg, j) => {
-          if (!seg) return;
-          frag.append(j % 2 === 1 ? el('b', { class: 'pw-num', text: seg }) : document.createTextNode(seg));
-        });
+        for (const [seg, isNum, up] of spParts(z, sp)) {
+          frag.append(isNum ? el('b', { class: 'pw-num' + (up ? ' sp-up' : ''), text: seg }) : document.createTextNode(seg));
+        }
       });
     });
     return frag;
@@ -112,8 +133,8 @@
     'Moc zaklęć': 'Zwiększa pogrubione liczby na zaklęciach i efektach o tyle, ile wynosi moc zaklęć.',
     'Kradzież życia': 'Zadane przez tę jednostkę obrażenia leczą ją o tyle samo (zmniejszają jej obrażenia w ataku).',
     'Odporny na podpalone pola': 'Nie otrzymuje obrażeń od podpalonego rzędu (efekt ognia).',
-    'Sztorm': 'Efekt wody na rzędzie: jednostki w nim dostają -1/-1 (Wodnik: +1/1).',
-    'Wodnik': 'Gdy jej rząd jest zalany sztormem (efekt wody), ta jednostka dostaje +1/1 zamiast -1/-1.',
+    'Sztorm': 'Efekt wody na rzędzie: jednostki w nim dostają -1/-1 (Wodnik: +1/+1).',
+    'Wodnik': 'Gdy jej rząd jest zalany sztormem (efekt wody), ta jednostka dostaje +1/+1 zamiast -1/-1.',
   };
   // Panel z prostokątami: każde słowo kluczowe z opisu karty z wyjaśnieniem.
   // Zagłada działa na przeciwnika i rośnie z każdym rzuceniem; 10. kończy grę.
@@ -154,14 +175,14 @@
     const kind = c.type === 'spell'
       ? `${c.school ? R.SCHOOLS[c.school] : ""}`
       : (c.tags && c.tags.length ? c.tags.join(', ') : '');
-    const node = el('div', { class: cls.join(' '), title: `${c.name}\n${c.text || ''}` },
+    const node = el('div', { class: cls.join(' '), title: `${c.name}\n${spText(c.text, opts.sp)}` },
       el('div', { class: 'fbar', style: `background:${color || '#888'}` }),
       el('div', { class: 'cost', text: String(opts.cost != null ? opts.cost : c.cost) }),
       opts.count != null ? el('div', { class: 'count', text: '×' + opts.count }) : null,
       window.Art.artNode(c, 'art'),
       el('div', { class: 'name fit', text: c.name }),
       el('div', { class: 'kind', text: kind }),
-      opts.small ? null : el('div', { class: 'text fit' }, el('span', {}, rich(c.text))),
+      opts.small ? null : el('div', { class: 'text fit' }, el('span', {}, rich(c.text, opts.sp))),
       c.type === 'unit'
         ? el('div', { class: 'stats' }, el('span', { class: 'atk', text: String(opts.atk != null ? opts.atk : c.atk) }), el('span', { class: 'hp', text: String(opts.hp != null ? opts.hp : c.hp) }))
         : null,
@@ -917,7 +938,8 @@
   // Stan filtrów. Domyślnie: tylko neutralne jednostki. Frakcje i szkoły to osobne, wielokrotne wybory.
   const coll = { type: 'unit', factions: new Set(['neutral']), schools: new Set(), mana: new Set(), q: '', showUnowned: false, rarity: 'all' };
   // Wspólna kolejność kart: koszt, potem typ, potem nazwa (kolekcja i kreator talii).
-  const cardOrder = (a, b) => a.cost - b.cost || (a.type > b.type ? 1 : -1) || a.name.localeCompare(b.name, 'pl');
+  // Kolejność kart: koszt, potem nazwa alfabetycznie (id na końcu, żeby kolejność była zawsze ta sama).
+  const cardOrder = (a, b) => a.cost - b.cost || a.name.localeCompare(b.name, 'pl') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const MANA_MAX = 7; // 7 oznacza "7 i więcej"
   let collBound = false;
   // Wyszukiwanie: każde wpisane słowo musi zaczynać któreś słowo w tekście karty
@@ -1012,9 +1034,14 @@
       store.collection[cid] = (store.collection[cid] || 0) + 1;
       saveStore(); refreshTop(); closeModal(); renderCollection();
     };
+    // Karty, których dotyczy ta karta (np. przywoływane Drzewa) – z opisem.
+    const refBox = (c.refs || []).length ? el('div', { class: 'preview-refs coll-refs' },
+      el('div', { class: 'preview-refs-h', text: 'Dotyczy karty:' }),
+      ...c.refs.map(rid => el('div', { class: 'preview-ref' }, cardEl(rid, { small: true }), el('div', { class: 'preview-ref-text', text: spText(DB[rid] ? DB[rid].text : '', 0) })))) : null;
     openModal(el('div', { class: 'coll-modal' },
       big,
       keywordPanel(c.text),
+      refBox,
       el('div', { class: 'coll-info' },
         el('p', { class: 'muted small', text: have > 0 ? `Posiadasz: ${have}` : 'Nie posiadasz tej karty – możesz ją wytworzyć za pył.' }),
         el('div', { class: 'coll-actions' },
@@ -1119,6 +1146,7 @@
       <h3>Tura</h3>
       <ul>
         <li>Na początku tury: mana uzupełnia się i rośnie o 1 (do 7), potem do 10 co dwie tury. Dobierasz 1 kartę.</li>
+        <li>Pusta talia: każde dobranie bez kart rzuca na Ciebie Zagładę (kolejno 1., 2., 3. …). N-ta Zagłada zadaje N razy po N punktów obrażeń Twoim losowym jednostkom (gdy ich brak – w mur). 10. Zagłada oznacza przegraną.</li>
         <li>Zagrana jednostka musi odczekać turę, zanim zacznie działać.</li>
         <li>Każda jednostka może się przesunąć o 1 rząd (Nieograniczony ruch – dowolnie daleko) i zaatakować albo użyć zdolności.</li>
         <li>Wejście na rząd wroga przejmuje ten rząd – tam możesz wystawiać jednostki.</li>
@@ -1163,6 +1191,6 @@
     }
   }
 
-  window.App = { DB, cardEl, el, toast, openModal, closeModal, keywordPanel, send: (m) => send(m), refreshTop };
+  window.App = { DB, cardEl, spText, el, toast, openModal, closeModal, keywordPanel, send: (m) => send(m), refreshTop };
   document.addEventListener('DOMContentLoaded', boot);
 })();

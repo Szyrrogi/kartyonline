@@ -1077,7 +1077,7 @@ test('Rozbijacz Szyków: 2 damage normally, 4 with Przeładowanie', () => {
     const r0 = p === 0 ? 2 : 3;                 // Rozbijacz na skraju swojej połowy, wróg w rzędzie przed nim
     const front = p === 0 ? 3 : 2;
     const cz = put(st, 'n_czart', p, r0);
-    const foe = put(st, 'c_buff', 1 - p, front);  // 6 zdrowia – przeżyje
+    const foe = put(st, 'd_duzy', 1 - p, front);  // 6 zdrowia – przeżyje
     st.players[p].reload = reload;
     giveMana(st, p, 20);
     st = act(st, p, { type: 'ability', uid: cz.uid, t: {} }).state;
@@ -1190,4 +1190,62 @@ test('Saper mills exactly 1 card and reports it as an event', () => {
   const mill = r.events.filter(e => e.k === 'mill');
   assert.equal(mill.length, 1);
   assert.equal(mill[0].by, 'h_saper');
+});
+
+test('view exposes spell power for both players', () => {
+  const st = started();
+  const p = st.active;
+  const home = p === 0 ? 1 : 4;
+  assert.equal(view(st, p).me.sp, 0);
+  put(st, 'k_poszukiwacz', p, home);
+  assert.equal(view(st, p).me.sp, 1);
+  assert.equal(view(st, 1 - p).opp.sp, 1);
+});
+
+test('Zablokuj Jednostkę: view marks the unit as silenced', () => {
+  let st = started();
+  const p = st.active;
+  const foe = put(st, 'h_lucznik', 1 - p, p === 0 ? 4 : 1);
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_a8' });
+  giveMana(st, p, 20);
+  st = act(st, p, { type: 'play', h: 0, t: { uid: foe.uid } }).state;
+  const u = view(st, p).rows.flatMap(r => r.units).find(x => x.uid === foe.uid);
+  assert.equal(u.silenced, true);
+});
+
+test('Empty deck: each draw casts Zagłada on the drawer (own counter), not plain wall damage', () => {
+  let st = started();
+  const p = st.active;
+  st.players[p].deck = [];
+  const oppBefore = st.players[1 - p].zaglada || 0;
+  const wall0 = st.players[p].wall;
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_a3' }); // Dobierz 2 karty
+  giveMana(st, p, 20);
+  const r = act(st, p, { type: 'play', h: 0, t: {} });
+  st = r.state;
+  assert.equal(st.players[p].zaglada, 2, 'dwie Zagłady na dobierającym (1., potem 2.)');
+  assert.equal(st.players[1 - p].zaglada || 0, oppBefore, 'licznik przeciwnika bez zmian');
+  assert.deepEqual(r.events.filter(e => e.k === 'zaglada').map(e => [e.seat, e.n]), [[p, 1], [p, 2]]);
+  assert.equal(st.players[p].wall, wall0 - 1 - 2 - 2, 'bez jednostek: Zagłada 1 (1×1) i 2 (2×2) w mur');
+});
+
+test('Nekrolord: playing a Szkielet adds a random Szkielet from the whole card pool', () => {
+  const pool = ['c_szczur', 'c_trup', 'c_trup_strzelec', 'c_smierc'];
+  const got = new Set();
+  for (let seed = 0; seed < 30; seed++) {
+    let st = started();
+    st.seed = 1000 + seed * 7919; st.rng = st.seed;
+    const p = st.active;
+    put(st, 'n_nekro', p, p === 0 ? 1 : 4);
+    st.players[p].hand = [{ iid: st.nextIid++, cid: 'c_trup' }];
+    st.players[p].deck = [];
+    giveMana(st, p, 20);
+    const r = act(st, p, { type: 'play', h: 0, row: p === 0 ? 1 : 4, t: {} });
+    assert.ok(r.ok, r.error);
+    const added = r.state.players[p].hand.map(i => i.cid);
+    assert.equal(added.length, 1);
+    assert.ok(pool.includes(added[0]), 'losowy Szkielet z puli gry: ' + added[0]);
+    got.add(added[0]);
+  }
+  assert.ok(got.size > 1, 'różne Szkielety: ' + [...got]);
 });

@@ -122,7 +122,7 @@ function summonAt(st, seat, inst, row, ev, strict = false) {
   else { for (let i = 0; i < ROWS; i++) if (ok(i)) { r = i; break; } }
   if (r == null) return null;
   const u = mkUnit(st, inst, seat, r);
-  // Przeklęty Pirat: każde wskrzeszenie dokłada na stałe +1/1 (licznik wędruje z kartą przez cmentarz).
+  // Przeklęty Pirat: każde wskrzeszenie dokłada na stałe +1/+1 (licznik wędruje z kartą przez cmentarz).
   if (inst.fromGy && DB[inst.cid].fx === 'przeklety') { const n = (inst.revives || 0) + 1; u.revives = n; u.permA += n; u.permH += n; }
   if (ev) ev.push({ k: 'summon', uid: u.uid, cid: u.cid, seat });
   return u;
@@ -132,9 +132,11 @@ function drawCards(st, seat, n, ev) {
   const p = st.players[seat];
   for (let i = 0; i < n; i++) {
     if (!p.deck.length) {
+      // Dobranie z pustej talii rzuca Zagładę na dobierającego – liczy się jego własny licznik Zagłady (1., 2., … 10. = przegrana).
       p.fatigue++;
-      p.wall -= p.fatigue;
-      if (ev) ev.push({ k: 'wall', seat, n: p.fatigue, why: 'zmęczenie' });
+      log(st, `${p.name} nie ma kart w talii – Zagłada`);
+      zaglada(st, 1 - seat, ev);
+      if (st.winner != null) return;
       continue;
     }
     const c = p.deck.pop();
@@ -244,7 +246,7 @@ function stats(st, u) {
     case 'nomadzi': { const n = count(x => DB[x.cid].faction === 'nomad'); bonA += 2 * n; bonH += 2 * n; break; }
     case 'sokol': { const n = count(x => x.cid === u.cid); bonA += 2 * n; break; }
     case 'wilk': { bonA += count(x => x.owner === seat && x.cid === u.cid); break; } // +1 za każdego innego własnego wilka
-    case 'przewodnik': { // +3/3, gdy w rzędzie stoją co najmniej 3 Pustynne Przewodniki (licząc tego)
+    case 'przewodnik': { // +3/+3, gdy w rzędzie stoją co najmniej 3 Pustynne Przewodniki (licząc tego)
       const n = 1 + count(x => x.owner === seat && x.row === row && DB[x.cid].fx === 'przewodnik');
       if (n >= 3) { bonA += 3; bonH += 3; }
       break;
@@ -274,7 +276,7 @@ function stats(st, u) {
   let hpMax = baseHp + u.permH + u.eotH + bonH;
   let atk = c.atk + u.permA + u.eotA + bonA;
   const wet = !!(st.weather[row] && st.weather[row].includes('water'));
-  if (wet) { const d = c.wodnik ? 1 : -1; atk += d; hpMax += d; } // woda: -1/-1 (Wodnik: +1/1)
+  if (wet) { const d = c.wodnik ? 1 : -1; atk += d; hpMax += d; } // woda: -1/-1 (Wodnik: +1/+1)
   // Suma premii do zdrowia (aury, do końca tury, stałe, Mag Życia, Wodnik w wodzie) – do zasady,
   // że utrata premii nigdy nie zabija (patrz removeDead). Kary (np. sztorm -1) się tu nie liczą.
   res.posH = (baseHp - c.hp) + Math.max(0, u.permH) + Math.max(0, u.eotH) + Math.max(0, bonH) + (wet && c.wodnik ? 1 : 0);
@@ -474,6 +476,7 @@ function beginTurn(st, ev) {
     u.movedDist = 0;
   }
   if (st.turnNo > 1) drawCards(st, s, 1, ev);
+  if (st.winner != null) return; // 10. Zagłada z pustej talii kończy grę już przy dobieraniu
   if (allUnits(st).some(u => u.owner === s && DB[u.cid].fx === 'adept')) refillTower(st, s);
   for (let r = 0; r < ROWS; r++) {
     if (st.weather[r].includes('fire')) {
@@ -603,7 +606,10 @@ function play(st, seat, a, ev) {
       }
     }
     // Nekrolord: każdy zagrany Szkielet dodaje kolejnego do ręki
-    if ((def.tags || []).includes('Szkielet') && allUnits(st).some(x => x.owner === seat && DB[x.cid].fx === 'nekroSzkielet')) p.hand.push(mkInst(st, 'c_szkielet'));
+    if ((def.tags || []).includes('Szkielet') && allUnits(st).some(x => x.owner === seat && DB[x.cid].fx === 'nekroSzkielet')) { // Nekrolord: losowy Szkielet z puli całej gry (nie z talii)
+      const pool = Object.values(DB).filter(c => CARD_OK(c) && (c.tags || []).includes('Szkielet'));
+      if (pool.length && p.hand.length < HAND_MAX) p.hand.push(mkInst(st, pool[Math.floor(rand(st) * pool.length)].id));
+    }
   } else {
     log(st, `${p.name} używa zaklęcia ${def.name}`);
     if (ev) ev.push({ k: 'spell', cid: inst.cid, seat });
@@ -853,7 +859,7 @@ function runFx(st, seat, fx, ctx, ev) {
       for (let i = 0; i < 4; i++) summonAt(st, seat, { iid: st.nextIid++, cid: 'c_szczur' }, srcRow(st, ctx), ev, false);
       break;
     case 'chimera': { const u = friendUnit(st, seat, t.uid); u.permA += 3; u.permH += 3; break; }
-    case 'jaskolka': { // Jaskółka: jeśli masz w ręce anioła, dostaje +1/1
+    case 'jaskolka': { // Jaskółka: jeśli masz w ręce anioła, dostaje +1/+1
       const u0 = ctx.uid != null ? st.units[ctx.uid] : null;
       if (u0 && p.hand.some(i => i.cid === 'h_aniol' || i.cid === 'h_archaniol')) { u0.permA += 1; u0.permH += 1; }
       break;
@@ -1319,7 +1325,7 @@ function view(st, seat) {
       atk: s.atk, hp: s.hp, cur: s.cur, range: s.range, ranged: s.ranged,
       moveAny: s.moveAny, multi: s.multi, sick: u.sick, used: u.used,
       moves: u.moves, moveAllow: u.moveAllow, shield: u.shield, doubleDmg: u.doubleDmg,
-      act: !!c.act, tower: !!c.tower, wodnik: !!c.wodnik,
+      act: !!c.act && !u.silenced, tower: !!c.tower, wodnik: !!c.wodnik, silenced: !!u.silenced,
     };
   };
   return {
@@ -1342,11 +1348,11 @@ function view(st, seat) {
       hand: me.hand.map(i => ({ iid: i.iid, cid: i.cid, orb: !!i.orb, cost: costOf(st, seat, i.cid) })),
       deck: me.deck.length, gy: me.gy.map(i => i.cid), gyRev: me.gy.map(i => i.revives || 0),
       mana: me.mana, coins: me.coins, maxMana: me.maxMana, wall: me.wall,
-      mullLeft: me.mullLeft, keep: me.keep, orb: me.orb, powerCost: powerCost(me),
+      mullLeft: me.mullLeft, keep: me.keep, orb: me.orb, powerCost: powerCost(me), sp: spellPower(st, seat),
     },
     opp: {
       name: op.name, hand: op.hand.length, deck: op.deck.length, gy: op.gy.map(i => i.cid), gyRev: op.gy.map(i => i.revives || 0),
-      mana: op.mana, coins: op.coins, maxMana: op.maxMana, wall: op.wall, keep: op.keep, orb: op.orb,
+      mana: op.mana, coins: op.coins, maxMana: op.maxMana, wall: op.wall, keep: op.keep, orb: op.orb, sp: spellPower(st, 1 - seat),
       // Zaklęcie w wieży magi przeciwnika jest jawne (dopóki nie zostanie zagrane).
       tower: (op.hand.find(i => i.orb) || {}).cid || null,
     },

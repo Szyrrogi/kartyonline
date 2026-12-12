@@ -520,11 +520,14 @@
     }
     return previewEl;
   }
+  // Moc zaklęć dotyczy zaklęć gracza: własnych z ręki/wieży albo zaklęcia w wieży przeciwnika.
+  function spOf(cid, mine) { const d = C.DB[cid]; if (!d || d.type !== 'spell' || !V) return 0; return (mine ? V.me.sp : V.opp.sp) || 0; }
   function showPreview(cid, anchor, uid) {
     if (drag && drag.moved) return;
     const p = ensurePreview();
     p.innerHTML = '';
-    const card = C.cardEl(cid, {});
+    const side = anchor && anchor.closest ? (anchor.closest('.opp-tower') ? 'opp' : anchor.closest('#game-bottom') ? 'me' : null) : null;
+    const card = C.cardEl(cid, { sp: side ? spOf(cid, side === 'me') : 0 });
     card.classList.add('big');
     card.classList.remove('clickable');
     const refs = (C.DB[cid] && C.DB[cid].refs) || [];
@@ -533,6 +536,7 @@
       ...refs.map(rid => E('div', { class: 'preview-ref' }, C.cardEl(rid, { small: true }), E('div', { class: 'preview-ref-text', text: String((C.DB[rid] && C.DB[rid].text) || '').replace(/\*\*/g, '') })))) : null;
     p.append(E('div', { class: 'preview-wrap' }, card, C.keywordPanel(C.DB[cid] ? C.DB[cid].text : ''), refBox));
     const u = uid != null ? unitById(uid) : null;
+    if (u && u.silenced) { card.classList.add('silenced'); p.append(E('div', { class: 'preview-silenced', text: '🔇 Wyciszona – ta jednostka traci wszystkie efekty' })); }
     if (u) p.append(E('div', { class: 'preview-now', text: `Teraz: ⚔${u.atk}  ♥${u.cur}/${u.hp}` }));
     const r = anchor.getBoundingClientRect();
     p.classList.toggle('left', r.left + r.width / 2 > window.innerWidth / 2);
@@ -582,7 +586,7 @@
         E('div', { class: 'bubble-host', id: 'bubble-opp' }),
         E('span', { class: 'opp-name', text: oppName }),
         o.tower
-          ? E('div', { class: 'opp-tower', title: 'Wieża magi przeciwnika' }, E('span', { class: 'opp-tower-lbl', text: 'Wieża' }), C.cardEl(o.tower, { small: true }))
+          ? E('div', { class: 'opp-tower', title: 'Wieża magi przeciwnika' }, E('span', { class: 'opp-tower-lbl', text: 'Wieża' }), C.cardEl(o.tower, { small: true, sp: spOf(o.tower, false) }))
           : E('span', { class: 'htag', title: 'Wieża magi przeciwnika', text: 'Wieża: pusta' }),
         E('span', { class: 'htag', title: 'Karty w ręce przeciwnika', text: `🂠 ${o.hand}` }),
         E('span', { class: 'htag', title: 'Talia przeciwnika', text: `talia ${o.deck}` }),
@@ -816,6 +820,7 @@
     const node = C.cardEl(u.cid, { small: true });
     node.classList.add('bu', u.owner === seat ? 'mine' : 'theirs');
     if (u.sick) node.classList.add('sick');
+    if (u.silenced) { node.classList.add('silenced'); node.append(E('div', { class: 'silenced-tag', text: '🔇 wyciszona' })); } // Zablokuj Jednostkę: bez efektów
     if (u.used) node.classList.add('used');
     if (u.owner === seat && myTurn() && !u.sick) {
       const moved = u.moves > 0;
@@ -832,7 +837,7 @@
     if (hits.has(u.uid)) node.classList.add('hit');
     if (newUids.has(u.uid)) node.classList.add('play');
     node.dataset.uid = u.uid;
-    node.title = d.name + ' – ' + (d.text || '').replace(/\*\*/g, '');
+    node.title = d.name + ' – ' + (u.silenced ? 'WYCISZONA: traci wszystkie efekty. ' : '') + (d.text || '').replace(/\*\*/g, '');
     const atkEl = node.querySelector('.atk');
     if (atkEl) { atkEl.textContent = String(u.atk); if (u.atk > d.atk) atkEl.classList.add('up'); }
     const hpEl = node.querySelector('.hp');
@@ -931,7 +936,7 @@
     handCards.forEach(({ c, j }, k) => {
       const playable = !C.spectator && myTurn() && me().mana >= c.cost;
       // Widz (podgląd gry znajomego) tylko patrzy na rękę – bez zagrywania i przeciągania.
-      const card = C.cardEl(c.cid, { cost: c.cost, sel: build && build.h === j, onclick: C.spectator ? undefined : () => {
+      const card = C.cardEl(c.cid, { cost: c.cost, sp: spOf(c.cid, true), sel: build && build.h === j, onclick: C.spectator ? undefined : () => {
         if (build) build = null;
         startPlay(c, j);
       } });
@@ -952,7 +957,7 @@
   function towerCardEl(j) {
     const c = me().hand[j];
     const playable = !C.spectator && myTurn() && me().mana >= c.cost;
-    const card = C.cardEl(c.cid, { cost: c.cost, sel: build && build.h === j, onclick: C.spectator ? undefined : () => {
+    const card = C.cardEl(c.cid, { cost: c.cost, sp: spOf(c.cid, true), sel: build && build.h === j, onclick: C.spectator ? undefined : () => {
       if (build) build = null;
       startPlay(c, j);
     } });
