@@ -63,7 +63,8 @@
     ],
     "fx": "kapitan",
     "trig": "play",
-    "text": "Położenie: wydaj X monet i otrzymaj +X/X."
+    "text": "Wodnik 1. Położenie: wydaj X monet i otrzymaj +X/X.",
+    "wodnik": true
   },
   {
     "id": "n_imp",
@@ -2495,7 +2496,8 @@
     "fx": "przeklety",
     "trig": "revive",
     "todo": false,
-    "text": "Po wskrzeszeniu ta jednostka dostaje na stałe +1/1."
+    "text": "Wodnik 1. Po wskrzeszeniu ta jednostka dostaje na stałe +1/1.",
+    "wodnik": true
   },
   {
     "id": "b_profesor",

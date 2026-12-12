@@ -1983,3 +1983,9 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 #screen-game #turn-warn { position: fixed; left: 0; right: 0; top: 0; bottom: auto; width: auto; height: auto; transform: none; display: block; animation: none; z-index: 120; pointer-events: none; }
 #screen-game #turn-warn .tw-bar { margin: 0; width: 100%; height: 5px; border: 0; border-radius: 0; background: rgba(0, 0, 0, .45); overflow: hidden; }
 #screen-game #turn-warn .tw-bar i { animation: twBar 10s linear forwards; background: linear-gradient(90deg, #ff5a2a, #ffb347, #ffe08a); box-shadow: 0 0 8px #ffb347; }
+
+/* Monety gracza zawsze widoczne w pasku (ukrywanie htagów nie dotyczy tej pigułki). */
+#screen-game .gbar .me-strip .htag.coins-pill { display: inline-block !important; }
+
+/* Znaczniki cmentarza zawsze widoczne (jak monety), również w pasku gracza i przeciwnika. */
+#screen-game .gbar .me-strip .htag.gy-pill, #screen-game .opp-strip .htag.gy-pill, #screen-game .gtop-r .htag.gy-pill { display: inline-block !important; }

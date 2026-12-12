@@ -845,7 +845,7 @@
         E('div', { class: 'bubble-host', id: 'bubble-me' }),
         E('span', { class: 'me-name', text: me().name }),
         E('span', { class: 'htag gold', title: 'Twój mur', text: `🧱 ${me().wall}` }),
-        E('span', { class: 'htag gold', title: 'Monety potyczki (osobna waluta, nie mana)', text: `🪙 ${me().coins}` }),
+        E('span', { class: 'htag gold coins-pill', title: 'Monety potyczki (osobna waluta, nie mana)', text: `🪙 ${me().coins}` }),
         E('span', { class: 'htag', title: 'Talia', text: `talia ${me().deck}` }),
         gyTag('Twój cmentarz', me().gy, seat),
         C.spectator ? null : power,
@@ -1279,7 +1279,7 @@
   let holdTimer = null, pendingView = null, warnedTurn = -1;
   // Znacznik cmentarza: klik otwiera listę, a najechanie pokazuje jego karty.
   function gyTag(title, pile, who) {
-    const el = E('span', { class: 'htag gold', title, style: 'cursor:pointer', 'data-cids': pile.map(c => c.cid).join(','), text: `☠ ${pile.length}`, onclick: () => showGy(who) });
+    const el = E('span', { class: 'htag gold gy-pill', title, style: 'cursor:pointer', 'data-cids': pile.map(c => c.cid).join(','), text: `☠ ${pile.length}`, onclick: () => showGy(who) });
     bindPreview(el);
     return el;
   }
