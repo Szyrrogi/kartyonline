@@ -2085,3 +2085,19 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
   margin-top: 6px; padding: 4px 10px; border-radius: 8px; font-weight: 700; color: #e8ecff;
   background: rgba(40, 45, 70, .92); border: 1px solid #8a93c9; text-align: center;
 }
+
+/* powiększenie jednostki z planszy: aktualne statystyki */
+.card.big .stats .stat-down { color: #ff6b6b !important; text-shadow: 0 0 6px rgba(255, 70, 70, .8); }
+.card.big .stats .stat-up { color: #7dffa0 !important; text-shadow: 0 0 6px rgba(80, 255, 140, .7); }
+
+/* jednostki na planszy: statystyki powyżej bazowych – zielone, poniżej – czerwone */
+.card .stats .stat-up { color: #7dffa0 !important; text-shadow: 0 0 5px rgba(60, 255, 130, .9), 0 1px 2px #000 !important; }
+.card .stats .stat-down { color: #ff6b6b !important; text-shadow: 0 0 5px rgba(255, 60, 60, .9), 0 1px 2px #000 !important; }
+
+/* odnośniki obok siebie (np. 3 Drzewa), żeby opisy mieściły się w oknie */
+.preview-refs { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: flex-start; max-width: 480px; }
+.preview-refs .preview-refs-h { flex-basis: 100%; text-align: center; }
+.preview-refs .preview-ref { width: 140px; }
+
+/* tablet: przytrzymanie palca na karcie nie zaznacza tekstu ani nie otwiera menu systemu */
+.card, .bu, .deck-row, .coll-cell, [data-cids] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

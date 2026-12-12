@@ -815,8 +815,11 @@ test('Czarodziej Zagłady: casts one zagłada per unique cost of earlier spells'
   const e = put(st, 'n_mim', 1 - p, row, { permH: 20 });
   st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'k_czarodziej' });
   giveMana(st, p, 8);
+  const wall0 = st.players[1 - p].wall;
   st = act(st, p, { type: 'play', h: 0, row }).state;
-  assert.equal(st.units[e.uid].dmg, 14); // 3 zagłady (k=1,2,3): 1·1 + 2·2 + 3·3
+  // 3 zagłady (k=1,2,3): 1·1 + 2·2 + 3·3 = 14, rozłożone losowo między jednostkę i mur
+  assert.equal(st.units[e.uid].dmg + (wall0 - st.players[1 - p].wall), 14);
+  assert.equal(st.players[1 - p].zaglada, 3);
 });
 
 test('Zablokuj: the chosen enemy loses its ability', () => {
@@ -1178,7 +1181,7 @@ test('Taktyk: second activation is labelled in events; checked when the unit is 
   assert.deepEqual(fx.map(e => e.taktyk), [false, true]);
 });
 
-test('Saper mills exactly 1 card and reports it as an event', () => {
+test('Saper mills exactly 2 cards and reports them as events', () => {
   let st = started();
   const p = st.active;
   const home = p === 0 ? 1 : 4;
@@ -1186,9 +1189,9 @@ test('Saper mills exactly 1 card and reports it as an event', () => {
   st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'h_saper' });
   giveMana(st, p, 20);
   const r = act(st, p, { type: 'play', h: 0, row: home, t: {} });
-  assert.equal(r.state.players[1 - p].deck.length, deck0 - 1);
+  assert.equal(r.state.players[1 - p].deck.length, deck0 - 2);
   const mill = r.events.filter(e => e.k === 'mill');
-  assert.equal(mill.length, 1);
+  assert.equal(mill.length, 2);
   assert.equal(mill[0].by, 'h_saper');
 });
 
@@ -1248,4 +1251,68 @@ test('Nekrolord: playing a Szkielet adds a random Szkielet from the whole card p
     got.add(added[0]);
   }
   assert.ok(got.size > 1, 'różne Szkielety: ' + [...got]);
+});
+
+test('Ogrodnik summons a random one of the 3 tree tokens', () => {
+  const T = ['t_drzewo_karta', 't_drzewo_mana', 't_drzewo_wzmoc'];
+  const got = new Set();
+  for (let i = 0; i < 30; i++) {
+    let st = started();
+    st.seed = 500 + i * 7919; st.rng = st.seed;
+    const p = st.active;
+    const home = p === 0 ? 1 : 4;
+    st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'b_ogrodnik' });
+    giveMana(st, p, 20);
+    const r = act(st, p, { type: 'play', h: 0, row: home, t: {} });
+    assert.ok(r.ok, r.error);
+    const trees = Object.values(r.state.units).filter(u => u.owner === p && T.includes(u.cid));
+    assert.equal(trees.length, 1);
+    got.add(trees[0].cid);
+  }
+  assert.equal(got.size, 3, 'wszystkie trzy Drzewa: ' + [...got]);
+});
+
+test('Tchórz can attack', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3, front = p === 0 ? 3 : 2;
+  const tree = put(st, 't_drzewo_karta', p, row);
+  put(st, 'h_lucznik', p, row); // nie jest sam w rzędzie, więc się nie cofa
+  tree.sick = false;
+  tree.permA = 2; // Tchórze mają bazowo 0 ataku – atakują po wzmocnieniu (np. Druid Gaju)
+  const foe = put(st, 'd_duzy', 1 - p, front);
+  const r = act(st, p, { type: 'attack', uid: tree.uid, target: foe.uid });
+  assert.ok(r.ok, r.error);
+});
+
+test('Zagłada hits random enemy units or the enemy wall', () => {
+  let unitHit = 0, wallHit = 0;
+  for (let i = 0; i < 40; i++) {
+    let st = started();
+    st.seed = 300 + i * 7919; st.rng = st.seed;
+    const p = st.active;
+    st.players[p].deck = [];                      // dobieranie z pustej talii = Zagłada na p
+    put(st, 'd_duzy', p, p === 0 ? 1 : 4);
+    st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'h_chlop' });
+    st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_a3' }); // dobierz karty -> Zagłada
+    giveMana(st, p, 20);
+    const r = act(st, p, { type: 'play', h: 0, t: {} });
+    assert.ok(r.ok, r.error);
+    for (const e of r.events) { if (e.k === 'dmg') unitHit++; if (e.k === 'wall' && e.seat === p) wallHit++; }
+  }
+  assert.ok(unitHit > 0 && wallHit > 0, `trafienia: jednostki ${unitHit}, mur ${wallHit}`);
+});
+
+test('No cards in hand, deck or on the board loses the game', () => {
+  let st = started();
+  const p = st.active;
+  st.players[p].deck = [];
+  st.players[p].hand = [{ iid: st.nextIid++, cid: 'coin' }];
+  for (const u of Object.values(st.units)) if (u.owner === p && u.cid !== 'x_wieza') delete st.units[u.uid];
+  for (const row of st.rows) row.units = row.units.filter(id => st.units[id]);
+  const r = act(st, p, { type: 'play', h: 0, t: {} }); // ostatnia karta (Moneta) zagrana
+  assert.ok(r.ok, r.error);
+  assert.equal(r.state.phase, 'over');
+  assert.equal(r.state.winner, 1 - p);
+  assert.equal(r.state.winReason, 'pustka');
 });

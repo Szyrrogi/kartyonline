@@ -113,7 +113,7 @@
     "faction": "neutral",
     "cost": 2,
     "atk": 1,
-    "hp": 2,
+    "hp": 3,
     "rarity": 1,
     "tags": [],
     "fx": "kamikaze",
@@ -392,7 +392,7 @@
     "tags": [],
     "fx": "mill2",
     "trig": "play",
-    "text": "Położenie: odrzuć 1 kartę z wierzchu talii przeciwnika."
+    "text": "Położenie: odrzuć 2 karty z wierzchu talii przeciwnika."
   },
   {
     "id": "h_kusznik",
@@ -2193,9 +2193,11 @@
     "atk": 1,
     "hp": 1,
     "fx": "ogrodnik",
-    "text": "Położenie: przyzwij Drzewo.",
+    "text": "Położenie: przyzwij losowe Drzewo.",
     "refs": [
-      "t_drzewo_karta"
+      "t_drzewo_karta",
+      "t_drzewo_mana",
+      "t_drzewo_wzmoc"
     ]
   },
   {
@@ -2365,10 +2367,7 @@
     "fx": "nasiennik",
     "text": "Położenie: wtasuj do talii 2 nasiona (po dobraniu zasadzisz drzewo).",
     "refs": [
-      "b_nasienie",
-      "t_drzewo_karta",
-      "t_drzewo_mana",
-      "t_drzewo_wzmoc"
+      "b_nasienie"
     ]
   },
   {

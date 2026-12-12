@@ -122,7 +122,7 @@
     'Atak dystansowy': 'Atak z dystansu: sięga o jeden rząd dalej i nie dostaje kontrataku.',
     'Kontratak strzelecki': 'Gdy zostanie zaatakowana, odpowiada strzałem nawet na atak z dystansu.',
     'Odporny na ataki z dystansu': 'Nie można jej zranić atakiem z dystansu.',
-    'Tchórz': 'Gdy jest sama w rzędzie albo tylko z innymi Tchórzami, cofa się o jeden rząd w stronę Twojego muru (jeśli może). Nie może atakować.',
+    'Tchórz': 'Gdy jest sama w rzędzie albo tylko z innymi Tchórzami, cofa się o jeden rząd w stronę Twojego muru (jeśli może).',
     'Weteran': 'Efekt uruchamia się po śmierci tej jednostki.',
     'Położenie': 'Efekt uruchamia się, gdy jednostka zostaje wystawiona na pole bitwy.',
     'Moc specjalna': 'Aktywna zdolność: uruchamiasz ją kulą przy jednostce, zużywa jej akcję w turze.',
@@ -138,7 +138,7 @@
   };
   // Panel z prostokątami: każde słowo kluczowe z opisu karty z wyjaśnieniem.
   // Zagłada działa na przeciwnika i rośnie z każdym rzuceniem; 10. kończy grę.
-  const ZAGLADA_INFO = 'Każda kolejna Zagłada na przeciwnika jest silniejsza: N-ta Zagłada zadaje N razy po N punktów obrażeń losowym jednostkom wroga (gdy ich brak – w mur). Gracz trafiony 10. Zagładą przegrywa grę.';
+  const ZAGLADA_INFO = 'Każda kolejna Zagłada na przeciwnika jest silniejsza: N-ta Zagłada zadaje N razy po N punktów obrażeń – każde trafienie w losową jednostkę wroga albo w jego mur. Gracz trafiony 10. Zagładą przegrywa grę.';
   function keywordPanel(text) {
     const found = [...new Set(String(text || '').match(KW_RE) || [])];
     const box = el('div', { class: 'kw-panel' });
@@ -1102,9 +1102,51 @@
   }
   function hideDeckPreview() { if (deckPreview) deckPreview.classList.add('hidden'); }
   document.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'touch') return; // na tablecie podgląd otwiera przytrzymanie palca
     const t = e.target && e.target.closest ? e.target.closest('.deck-row[data-cid], .coll-cell[data-cid]') : null;
     if (t) showDeckPreview(t.dataset.cid, t); else hideDeckPreview();
   }, true);
+  document.addEventListener('longpress', (e) => {
+    const t = e.target.closest('.deck-row[data-cid], .coll-cell[data-cid]');
+    if (t) showDeckPreview(t.dataset.cid, t);
+  });
+  document.addEventListener('lp-close', hideDeckPreview);
+
+  // Tablet bez myszki: przytrzymanie palca (~0,45 s) na karcie wysyła zdarzenie 'longpress' (podgląd).
+  // Podgląd zostaje otwarty; następne dotknięcie tylko go zamyka (nie zagrywa, nie zaznacza).
+  (function longPress() {
+    const SEL = '[data-cid], [data-cids]';
+    let lp = null, open = false, swallow = false;
+    const cancel = () => { if (lp) { clearTimeout(lp.timer); lp = null; } };
+    const swallowClick = () => { swallow = true; setTimeout(() => { swallow = false; }, 700); };
+    document.addEventListener('pointerdown', (e) => {
+      if (open) {
+        open = false;
+        document.dispatchEvent(new CustomEvent('lp-close'));
+        swallowClick();
+        e.stopPropagation();
+        return;
+      }
+      if (e.pointerType === 'mouse') return;
+      const t = e.target && e.target.closest ? e.target.closest(SEL) : null;
+      if (!t) return;
+      cancel();
+      lp = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+        lp = null;
+        if (!t.isConnected) return;
+        open = true;
+        swallowClick();
+        if (navigator.vibrate) navigator.vibrate(15);
+        t.dispatchEvent(new CustomEvent('longpress', { bubbles: true }));
+      }, 450) };
+    }, true);
+    document.addEventListener('pointermove', (e) => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) cancel(); }, true);
+    document.addEventListener('pointerup', cancel, true);
+    document.addEventListener('pointercancel', cancel, true);
+    document.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    // Android przy przytrzymaniu otwiera menu kontekstowe (u nas prawy klik = anuluj) – blokujemy je przy dotyku.
+    document.addEventListener('contextmenu', (e) => { if (open || lp || (e.pointerType && e.pointerType !== 'mouse') || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  })();
 
   // Wytwórz / rozbij kopię karty (używane pod kartą i w podglądzie).
   function craftCard(cid) {
@@ -1146,7 +1188,7 @@
       <h3>Tura</h3>
       <ul>
         <li>Na początku tury: mana uzupełnia się i rośnie o 1 (do 7), potem do 10 co dwie tury. Dobierasz 1 kartę.</li>
-        <li>Pusta talia: każde dobranie bez kart rzuca na Ciebie Zagładę (kolejno 1., 2., 3. …). N-ta Zagłada zadaje N razy po N punktów obrażeń Twoim losowym jednostkom (gdy ich brak – w mur). 10. Zagłada oznacza przegraną.</li>
+        <li>Pusta talia: każde dobranie bez kart rzuca na Ciebie Zagładę (kolejno 1., 2., 3. …). N-ta Zagłada zadaje N razy po N punktów obrażeń – każde trafienie w Twoją losową jednostkę albo w Twój mur. 10. Zagłada oznacza przegraną.</li>
         <li>Zagrana jednostka musi odczekać turę, zanim zacznie działać.</li>
         <li>Każda jednostka może się przesunąć o 1 rząd (Nieograniczony ruch – dowolnie daleko) i zaatakować albo użyć zdolności.</li>
         <li>Wejście na rząd wroga przejmuje ten rząd – tam możesz wystawiać jednostki.</li>
@@ -1156,6 +1198,7 @@
       </ul>
       <h3>Wygrana</h3>
       <ul><li>Wygrywasz, gdy Twoja jednostka wejdzie na skrajny rząd przeciwnika (tam stoi jego mur), Zniszczony mur przeciwnika nie kończy gry.</li>
+      <li>Przegrywasz, gdy nie masz kart w ręce, w talii ani żadnej jednostki na stole.</li>
       <li>Limit tury online: 75 sekund. Po czasie tura kończy się sama.</li></ul>
       <h3>Sklep</h3>
       <ul><li>Paczka 100 zł: 5 kart (1% legenda, 10% rzadka). Karty możesz rozbijać na pył i wytwarzać nowe.</li>

@@ -328,7 +328,8 @@
     const isUnit = def.type === 'unit';
     build = { kind: 'play', h: j, cid: card.cid, isUnit, row: null, t: {}, steps: [], i: 0 };
     if (isUnit) build.steps.push({ type: 'row', own: true });
-    build.steps.push(...fxSteps(def.fx, card.cost, me().coins, isUnit));
+    // Jednostka wybiera cel tylko dla efektu Położenia; moc specjalna (np. Czarodziej) używa celu później.
+    if (!isUnit || def.trig === 'play') build.steps.push(...fxSteps(def.fx, card.cost, me().coins, isUnit));
     nextStep();
     return true;
   }
@@ -527,7 +528,15 @@
     const p = ensurePreview();
     p.innerHTML = '';
     const side = anchor && anchor.closest ? (anchor.closest('.opp-tower') ? 'opp' : anchor.closest('#game-bottom') ? 'me' : null) : null;
-    const card = C.cardEl(cid, { sp: side ? spOf(cid, side === 'me') : 0 });
+    // Jednostka na planszy: powiększenie pokazuje jej aktualny atak i zdrowie (np. mur po obrażeniach).
+    const pu = uid != null ? unitById(uid) : null;
+    const card = C.cardEl(cid, pu ? { atk: pu.atk, hp: pu.cur } : { sp: side ? spOf(cid, side === 'me') : 0 });
+    if (pu && C.DB[cid]) {
+      const base = C.DB[cid];
+      const hpEl = card.querySelector('.stats .hp'), atkEl = card.querySelector('.stats .atk');
+      if (hpEl) hpEl.classList.add(pu.cur < base.hp ? 'stat-down' : pu.cur > base.hp ? 'stat-up' : 'stat-same');
+      if (atkEl) atkEl.classList.add(pu.atk < base.atk ? 'stat-down' : pu.atk > base.atk ? 'stat-up' : 'stat-same');
+    }
     card.classList.add('big');
     card.classList.remove('clickable');
     const refs = (C.DB[cid] && C.DB[cid].refs) || [];
@@ -544,12 +553,23 @@
   }
   function hidePreview() { if (previewEl) previewEl.classList.add('hidden'); }
   document.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'touch') return; // tablet: podgląd przez przytrzymanie palca
     const t = e.target && e.target.closest ? e.target.closest('[data-cid]') : null;
     if (!t || !C) return hidePreview();
     const uid = t.dataset.uid ? Number(t.dataset.uid) : null;
     showPreview(t.dataset.cid, t, uid);
   }, true);
   document.addEventListener('pointerdown', hidePreview, true);
+  // Tablet: przytrzymanie palca na karcie/jednostce/wpisie historii pokazuje podgląd.
+  document.addEventListener('longpress', (e) => {
+    if (!C) return;
+    const h = e.target.closest('[data-cids]');
+    if (h && h.dataset.cids) { showHistPrev(h, true); return; }
+    if (e.target.closest('.deck-row, .coll-cell')) return; // obsługuje app.js
+    const t = e.target.closest('[data-cid]');
+    if (t) showPreview(t.dataset.cid, t, t.dataset.uid ? Number(t.dataset.uid) : null);
+  });
+  document.addEventListener('lp-close', () => { hidePreview(); hideHistPrev(); });
   document.addEventListener('click', (e) => {
     if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; }
   }, true);
@@ -629,6 +649,7 @@
       zaglada: win ? 'Wygrałeś! Wroga pochłonęła 10. Zagłada.' : 'Przegrałeś. Pochłonęła Cię 10. Zagłada.',
       surrender: win ? 'Wygrałeś! Przeciwnik się poddał.' : 'Przegrałeś – poddanie.',
       edge: win ? 'Wygrałeś! Twoja jednostka dotarła do muru wroga.' : 'Przegrałeś. Wróg dotarł do Twojego muru.',
+      pustka: win ? 'Wygrałeś! Przeciwnikowi skończyły się karty i jednostki.' : 'Przegrałeś. Nie masz już kart w ręce, w talii ani jednostek na stole.',
     };
     return R[V.winReason] || (win ? 'Wygrałeś!' : 'Przegrałeś.');
   }
@@ -699,7 +720,11 @@
     histPrevEl = null;
   }
   function bindPreview(el) {
-    el.addEventListener('mouseenter', () => {
+    el.addEventListener('mouseenter', () => showHistPrev(el, false));
+    el.addEventListener('mouseleave', hideHistPrev);
+  }
+  function showHistPrev(el, touch) {
+    {
       const cids = el.dataset.cids ? el.dataset.cids.split(',').filter(Boolean) : [];
       if (!cids.length) return;
       hideHistPrev();
@@ -715,9 +740,8 @@
       const left = r.left - pr.width - 12;
       histPrevEl.style.left = (left >= 8 ? left : Math.min(window.innerWidth - pr.width - 8, r.right + 12)) + 'px';
       // Wpis przerysowany albo ekran zmieniony – przeglądarka nie wyśle wtedy mouseleave, więc pilnujemy sami.
-      histPrevWatch = setInterval(() => { if (!el.isConnected || !el.matches(':hover')) hideHistPrev(); }, 250);
-    });
-    el.addEventListener('mouseleave', hideHistPrev);
+      histPrevWatch = setInterval(() => { if (!el.isConnected || (!touch && !el.matches(':hover'))) hideHistPrev(); }, 250);
+    }
   }
   // Lot karty po łuku (wszystko w anim.js).
   function flyCard(from, to, delay, onLand) { return window.Anim.fly(from, to, { delay, onLand }); }
@@ -839,9 +863,10 @@
     node.dataset.uid = u.uid;
     node.title = d.name + ' – ' + (u.silenced ? 'WYCISZONA: traci wszystkie efekty. ' : '') + (d.text || '').replace(/\*\*/g, '');
     const atkEl = node.querySelector('.atk');
-    if (atkEl) { atkEl.textContent = String(u.atk); if (u.atk > d.atk) atkEl.classList.add('up'); }
+    // Liczby świecą na zielono powyżej wartości bazowej karty, na czerwono poniżej.
+    if (atkEl) { atkEl.textContent = String(u.atk); if (u.atk > d.atk) atkEl.classList.add('up', 'stat-up'); else if (u.atk < d.atk) atkEl.classList.add('stat-down'); }
     const hpEl = node.querySelector('.hp');
-    if (hpEl) { hpEl.textContent = String(u.cur); if (u.cur < u.hp) hpEl.classList.add('low'); if (u.hp > d.hp) hpEl.classList.add('up'); }
+    if (hpEl) { hpEl.textContent = String(u.cur); if (u.cur < u.hp) hpEl.classList.add('low'); if (u.hp > d.hp) hpEl.classList.add('up'); if (u.cur > d.hp) hpEl.classList.add('stat-up'); else if (u.cur < d.hp) hpEl.classList.add('stat-down'); }
     node.addEventListener('click', (ev) => { ev.stopPropagation(); handleUnitClick(u, ev); });
     if (sel && sel.uid === u.uid && !sel.group.size && u.owner === seat && d.act && !u.sick && !u.used && myTurn() && !build) {
       node.append(E('button', { class: 'ability-orb', title: 'Zdolność: ' + d.name + ' (działa jak atak)', text: '✦',

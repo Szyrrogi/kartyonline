@@ -50,7 +50,6 @@ function friendUnit(st, seat, uid) { const u = anyUnit(st, uid); if (u.owner !==
 function checkAct(u) {
   if (u.sick) fail('Ta jednostka może działać dopiero w następnej turze (świeżo wystawiona lub po ewolucji)');
   if (u.used) fail('Ta jednostka już działała w tej turze');
-  if (DB[u.cid].tchorz) fail('Tchórz nie może atakować');
 }
 function log(st, text) { st.log.push(text); if (st.log.length > 300) st.log.shift(); }
 function payCoins(p, x) {
@@ -414,6 +413,17 @@ function checkWin(st) {
       return;
     }
   }
+  // Bez kart w ręce, w talii i bez jednostek na stole gracz przegrywa (najpierw sprawdzamy gracza na turze).
+  if (st.phase !== 'play') return;
+  for (const s of [st.active, 1 - st.active]) {
+    const p = st.players[s];
+    if (p.hand.length || p.deck.length || unitsOf(st, s).some(u => !isTower(u))) continue;
+    st.winner = 1 - s;
+    st.winReason = 'pustka';
+    st.phase = 'over';
+    log(st, `${p.name} nie ma już kart ani jednostek – koniec gry`);
+    return;
+  }
   // Zniszczony mur NIE kończy gry: wygrywa się tylko wejściem na skrajny rząd przeciwnika (albo poddaniem).
 }
 
@@ -716,8 +726,10 @@ function zaglada(st, seat, ev) {
     return;
   }
   for (let i = 0; i < k; i++) {
+    // Losowy cel: jednostka wroga albo jego mur (wieża) – mur jest jednym z możliwych celów.
     const foes = allUnits(st).filter(v => v.owner === 1 - seat && !isTower(v));
-    if (foes.length) dealDamage(st, foes[Math.floor(rand(st) * foes.length)].uid, k, {}, ev);
+    const pick = Math.floor(rand(st) * (foes.length + 1));
+    if (pick < foes.length) dealDamage(st, foes[pick].uid, k, {}, ev);
     else { o.wall -= k; if (ev) ev.push({ k: 'wall', seat: 1 - seat, n: k }); }
   }
 }
@@ -788,7 +800,7 @@ function runFx(st, seat, fx, ctx, ev) {
     case 'draw1': drawCards(st, seat, 1, ev); break;
     case 'draw2': drawCards(st, seat, 2 + spellPower(st, seat), ev); break;
     case 'mill2':
-      { const c = o.deck.pop(); if (c) { o.gy.push(c); if (ev) ev.push({ k: 'mill', seat: 1 - seat, cid: c.cid, by: ctx && ctx.uid != null && st.units[ctx.uid] ? st.units[ctx.uid].cid : null }); } } // Saper: 1 karta z wierzchu talii przeciwnika
+      for (let n = 0; n < 2; n++) { const c = o.deck.pop(); if (!c) break; o.gy.push(c); if (ev) ev.push({ k: 'mill', seat: 1 - seat, cid: c.cid, by: ctx && ctx.uid != null && st.units[ctx.uid] ? st.units[ctx.uid].cid : null }); } // Saper: 2 karty z wierzchu talii przeciwnika
       break;
     case 'discardOwn': {
       if (!p.hand.length) break;
@@ -978,7 +990,11 @@ function runFx(st, seat, fx, ctx, ev) {
     case 'traper': { const a = mkInst(st, 'b_pulapka'), b = mkInst(st, 'b_pulapka'); p.deck.push(a, b); shuffle(st, p.deck); if (ev) ev.push({ k: 'shuffle', seat, n: 2, uid: ctx.uid }); break; }
     case 'nasiennik': { const a = mkInst(st, 'b_nasienie'), b = mkInst(st, 'b_nasienie'); p.deck.push(a, b); shuffle(st, p.deck); if (ev) ev.push({ k: 'shuffle', seat, n: 2, uid: ctx.uid }); break; }
     case 'ognikWiatru': drawCards(st, seat, 2, ev); drawCards(st, 1 - seat, 2, ev); break;
-    case 'ogrodnik': summonAt(st, seat, mkInst(st, 't_drzewo_karta'), srcRow(st, ctx), ev, false); break;
+    case 'ogrodnik': { // losowe z 3 Drzew (dobór karty / mana / wzmocnienie)
+      const T = ['t_drzewo_karta', 't_drzewo_mana', 't_drzewo_wzmoc'];
+      summonAt(st, seat, mkInst(st, T[Math.floor(rand(st) * T.length)]), srcRow(st, ctx), ev, false);
+      break;
+    }
     case 'nasienie': { // zasadzone nasienie staje się losowym drzewem
       const u = ctx.uid != null ? st.units[ctx.uid] : null;
       if (u) { const T = ['t_drzewo_karta', 't_drzewo_mana', 't_drzewo_wzmoc']; u.cid = T[Math.floor(rand(st) * T.length)]; }
