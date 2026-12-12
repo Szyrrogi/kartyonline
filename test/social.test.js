@@ -91,13 +91,14 @@ test('konta, znajomi, wyzwanie i podgląd gry znajomego', async () => {
     const sp = await mira.next(m => m.t === 'spectate');
     assert.equal(sp.watched, 'Ala');
     assert.equal(sp.seat, mA.seat);
-    assert.equal(sp.view.me.hand.length, 0, 'ręka oglądanego nie jest widoczna');
+    assert.ok(sp.view.me.hand.length > 0, 'ręka oglądanego znajomego jest widoczna');
+    assert.equal(typeof sp.view.opp.hand, 'number', 'ręka przeciwnika zostaje ukryta (tylko liczba)');
     assert.equal(sp.view.phase, 'mulligan');
 
     // ruch Ali dociera do podglądającej
     ala.send({ t: 'action', action: { type: 'keep' } });
     const st = await mira.next(m => m.t === 'state');
-    assert.equal(st.view.me.hand.length, 0);
+    assert.ok(st.view.me.hand.length > 0);
 
     // wyjście z podglądu
     mira.send({ t: 'unwatch' });

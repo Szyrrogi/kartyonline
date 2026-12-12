@@ -267,7 +267,11 @@ function stats(st, u) {
 
   let hpMax = baseHp + u.permH + u.eotH + bonH;
   let atk = c.atk + u.permA + u.eotA + bonA;
-  if (st.weather[row] && st.weather[row].includes('water')) { const d = c.wodnik ? 1 : -1; atk += d; hpMax += d; } // woda: -1/-1 (Wodnik: +1/1)
+  const wet = !!(st.weather[row] && st.weather[row].includes('water'));
+  if (wet) { const d = c.wodnik ? 1 : -1; atk += d; hpMax += d; } // woda: -1/-1 (Wodnik: +1/1)
+  // Suma premii do zdrowia (aury, do końca tury, stałe, Mag Życia, Wodnik w wodzie) – do zasady,
+  // że utrata premii nigdy nie zabija (patrz removeDead). Kary (np. sztorm -1) się tu nie liczą.
+  res.posH = (baseHp - c.hp) + Math.max(0, u.permH) + Math.max(0, u.eotH) + Math.max(0, bonH) + (wet && c.wodnik ? 1 : 0);
   if (c.fx === 'dzin') atk = (hpMax - u.dmg) + u.permA + u.eotA;
   res.range = (res.ranged ? 2 : 1) + (c.fx === 'zasieg' ? 1 : 0);
   res.atk = Math.max(0, atk);
@@ -311,12 +315,23 @@ function dealDamage(st, uid, n, opts, ev) {
 }
 
 // Weteran: efekt po śmierci. Dobór karty od razu, punkty obrażeń – wybiera właściciel (kolejka).
+// Utrata premii do zdrowia nigdy nie zabija: jeśli jednostka przeżyłaby z dawną premią,
+// zostaje z 1 punktem zdrowia. Ginie tylko od obrażeń albo od kar (np. sztorm).
 function removeDead(st, ev) {
   for (let guard = 0; guard < 50; guard++) {
-    const dead = allUnits(st).filter(u => !isTower(u) && stats(st, u).cur <= 0);
-    if (!dead.length) return;
+    const dead = [];
+    for (const u of allUnits(st)) {
+      if (isTower(u)) continue;
+      const s = stats(st, u);
+      if (s.cur > 0) continue;
+      const lost = (u.lastPosH || 0) - s.posH;
+      if (lost > 0 && s.cur + lost > 0 && s.hp >= 1) { u.dmg = s.hp - 1; continue; }
+      dead.push(u);
+    }
+    if (!dead.length) break;
     removeDeadOnce(st, ev, dead);
   }
+  for (const u of allUnits(st)) if (!isTower(u)) u.lastPosH = stats(st, u).posH;
 }
 function removeDeadOnce(st, ev, dead) {
   for (const u of dead) {

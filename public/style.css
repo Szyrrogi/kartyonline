@@ -1337,7 +1337,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 #screen-game .board-wrap::before {
   content: ""; position: absolute; inset: -25%; pointer-events: none; z-index: 0; mix-blend-mode: screen;
   background: conic-gradient(from 200deg at 88% -5%, rgba(255, 240, 190, .16), transparent 8%, rgba(255, 240, 190, .07) 14%, transparent 22%, rgba(255, 240, 190, .12) 30%, transparent 40%);
-  animation: rays 60s linear infinite;
+  /* bez obrotu: wirujące pasy światła wyglądały jak migający cień na planszy */
 }
 @keyframes rays { to { transform: rotate(360deg); } }
 .pollen {
@@ -1989,3 +1989,15 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 
 /* Znaczniki cmentarza zawsze widoczne (jak monety), również w pasku gracza i przeciwnika. */
 #screen-game .gbar .me-strip .htag.gy-pill, #screen-game .opp-strip .htag.gy-pill, #screen-game .gtop-r .htag.gy-pill { display: inline-block !important; }
+
+/* Podgląd z historii: jedna karta w pełnym rozmiarze z opisem; wiele kart (cmentarz) zawija się. */
+.hist-prev { flex-wrap: wrap; max-width: min(70vw, 760px); }
+.hist-prev.one { gap: 10px; align-items: flex-start; flex-wrap: nowrap; }
+.hist-prev.one .kw-panel { max-width: 240px; }
+
+/* Zalany rząd (sztorm): wyraźnie niebieski na planszy areny (wcześniej tło rzędu było wyłączone). */
+#screen-game .rows > .row-line.wet {
+  background: linear-gradient(90deg, rgba(20, 90, 200, .5), rgba(50, 140, 240, .34) 50%, rgba(20, 90, 200, .5)) !important;
+  box-shadow: inset 0 0 40px rgba(30, 110, 230, .75), 0 0 18px rgba(80, 170, 255, .45) !important;
+  border-radius: 6px !important;
+}

@@ -892,3 +892,72 @@ test('Głębinowa Dobra draws up to 3 cards of cost 6-8 from the deck', () => {
   st = act(st, p, { type: 'play', h: 0 }).state;
   assert.equal(deckBefore - st.players[p].deck.length, 3, 'dobiera 3 karty');
 });
+
+test('Statek Piracki: placed in own row, storm can go on an enemy row', () => {
+  let st = started();
+  const p = st.active;
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'n_statek' });
+  giveMana(st, p, 10);
+  const own = p === 0 ? 0 : 5;
+  const enemy = p === 0 ? 4 : 1;
+  const r = act(st, p, { type: 'play', h: 0, row: own, t: { row: enemy } });
+  st = r.state;
+  assert.ok(st.weather[enemy].includes('water'), 'sztorm na rzędzie wroga');
+  const ship = Object.values(st.units).find(u => u.cid === 'n_statek');
+  assert.equal(ship.row, own, 'statek stoi w swoim rzędzie');
+  assert.ok(r.events.some(e => e.k === 'fx' && e.cid === 'n_statek'), 'efekt trafia do historii');
+});
+
+test('Ewoluuj (Przemiana Prądu) can target an enemy unit', () => {
+  let st = started();
+  const p = st.active;
+  const foe = put(st, 'n_imp', 1 - p, p === 0 ? 4 : 1);
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_w3' });
+  giveMana(st, p, 10);
+  st = act(st, p, { type: 'play', h: 0, t: { uid: foe.uid } }).state;
+  const u = st.units[foe.uid];
+  assert.equal(u.owner, 1 - p, 'nadal wroga');
+  assert.equal(DB[u.cid].cost, 2, 'ewoluowała o 1 koszt w górę');
+});
+
+test('Żywiołak ognia ignores burning rows; other units still burn', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 2 : 3;
+  st.weather[row].push('fire');
+  const fire = put(st, 'e_ogien_3', 1 - p, row);
+  const imp = put(st, 'n_imp', 1 - p, row);
+  st = act(st, p, { type: 'end' }).state;   // początek tury przeciwnika: podpalony rząd parzy
+  assert.equal(st.units[fire.uid].dmg, 0, 'żywiołak ognia bez obrażeń');
+  assert.ok(!st.units[imp.uid] || st.units[imp.uid].dmg > 0, 'inna jednostka dostaje obrażenia');
+});
+
+test('losing an HP buff never kills: unit drops to 1 HP instead', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 1 : 4;
+  const imp = put(st, 'n_imp', p, row, { dmg: 1 });     // 1 HP + 1 od Sztandarnika = 2, po 1 obrażeniu zostaje 1
+  const sup = put(st, 'n_suport', p, row);
+  st = act(st, p, { type: 'end' }).state;              // koniec akcji zapamiętuje premie
+  const q = st.active;
+  st.players[q].hand.unshift({ iid: st.nextIid++, cid: 's_f6' });
+  giveMana(st, q, 10);
+  st = act(st, q, { type: 'play', h: 0, t: { uid: sup.uid } }).state;   // Sztandarnik ginie, premia znika
+  assert.ok(!st.units[sup.uid], 'Sztandarnik zginął');
+  const u = st.units[imp.uid];
+  assert.ok(u, 'niedźwiedź przeżył utratę premii');
+  assert.equal(stats(st, u).cur, 1, 'zostaje z 1 punktem zdrowia');
+});
+
+test('storm (a penalty, not a lost buff) still kills a 1 HP unit', () => {
+  let st = started();
+  const p = st.active;
+  const row = p === 0 ? 1 : 4;
+  const imp = put(st, 'n_imp', p, row);
+  st = act(st, p, { type: 'end' }).state;
+  const q = st.active;
+  st.players[q].hand.unshift({ iid: st.nextIid++, cid: 's_w1' });
+  giveMana(st, q, 10);
+  st = act(st, q, { type: 'play', h: 0, t: { row } }).state;
+  assert.ok(!st.units[imp.uid], 'sztorm zabija jednostkę z 1 HP');
+});

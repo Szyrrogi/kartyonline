@@ -1286,7 +1286,7 @@
     "fx": "coin",
     "trig": "spell",
     "hidden": true,
-    "text": "Dodaje **1** punkt many w tej turze (dla drugiego gracza)."
+    "text": "Dodaje **1** punkt many w tej turze."
   },
   {
     "id": "x_wieza",

@@ -648,11 +648,17 @@
     el.addEventListener('mouseenter', () => {
       const cids = el.dataset.cids ? el.dataset.cids.split(',').filter(Boolean) : [];
       if (!cids.length) return;
-      histPrevEl = E('div', { class: 'hist-prev' }, ...cids.map(cid => C.cardEl(cid, { small: true })));
+      // Jedna karta (wpis historii): pełny rozmiar z opisem i słowami kluczowymi. Kilka (cmentarz): małe karty.
+      const one = cids.length === 1;
+      histPrevEl = one
+        ? E('div', { class: 'hist-prev one' }, C.cardEl(cids[0], {}), C.keywordPanel(C.DB[cids[0]] ? C.DB[cids[0]].text : ''))
+        : E('div', { class: 'hist-prev' }, ...cids.map(cid => C.cardEl(cid, { small: true })));
       document.body.append(histPrevEl);
       const r = el.getBoundingClientRect();
-      histPrevEl.style.top = Math.max(8, Math.min(window.innerHeight - 220, r.top - 40)) + 'px';
-      histPrevEl.style.left = Math.max(8, r.left - 200) + 'px';
+      const pr = histPrevEl.getBoundingClientRect();
+      histPrevEl.style.top = Math.max(8, Math.min(window.innerHeight - pr.height - 8, r.top - 40)) + 'px';
+      const left = r.left - pr.width - 12;
+      histPrevEl.style.left = (left >= 8 ? left : Math.min(window.innerWidth - pr.width - 8, r.right + 12)) + 'px';
     });
     el.addEventListener('mouseleave', () => { if (histPrevEl) histPrevEl.remove(); histPrevEl = null; });
   }
@@ -782,7 +788,7 @@
       node.append(E('button', { class: 'ability-orb', title: 'Zdolność: ' + d.name + ' (działa jak atak)', text: '✦',
         onclick: (ev) => { ev.stopPropagation(); startAbility(u); } }));
     }
-    if (u.owner === seat) bindDrag(node, { kind: 'unit', uid: u.uid });
+    if (u.owner === seat && !C.spectator) bindDrag(node, { kind: 'unit', uid: u.uid });
     return node;
   }
 
@@ -868,14 +874,15 @@
     const handCards = me().hand.map((c, j) => ({ c, j })).filter(x => !x.c.orb);
     if (!handCards.length) hand.append(E('span', { class: 'hand-empty', text: 'Brak kart w ręce' }));
     handCards.forEach(({ c, j }, k) => {
-      const playable = myTurn() && me().mana >= c.cost;
-      const card = C.cardEl(c.cid, { cost: c.cost, sel: build && build.h === j, onclick: () => {
+      const playable = !C.spectator && myTurn() && me().mana >= c.cost;
+      // Widz (podgląd gry znajomego) tylko patrzy na rękę – bez zagrywania i przeciągania.
+      const card = C.cardEl(c.cid, { cost: c.cost, sel: build && build.h === j, onclick: C.spectator ? undefined : () => {
         if (build) build = null;
         startPlay(c, j);
       } });
       if (!playable) card.classList.add('dim');
       card.classList.add('hand-card');
-      bindDrag(card, { kind: 'hand', j });
+      if (!C.spectator) bindDrag(card, { kind: 'hand', j });
       // wachlarz: karty rozłożone łukiem, środkowe wyżej
       const n = handCards.length, mid = (n - 1) / 2, dd = k - mid;
       const wrap = E('div', { class: 'hcard' }, card);
@@ -889,15 +896,15 @@
   // Karta z wieży magi (klik / przeciągnięcie gra ją jak kartę z ręki).
   function towerCardEl(j) {
     const c = me().hand[j];
-    const playable = myTurn() && me().mana >= c.cost;
-    const card = C.cardEl(c.cid, { cost: c.cost, sel: build && build.h === j, onclick: () => {
+    const playable = !C.spectator && myTurn() && me().mana >= c.cost;
+    const card = C.cardEl(c.cid, { cost: c.cost, sel: build && build.h === j, onclick: C.spectator ? undefined : () => {
       if (build) build = null;
       startPlay(c, j);
     } });
     if (!playable) card.classList.add('dim');
     card.classList.add('tower-card');
     card.title = 'Wieża magi: ' + card.title;
-    bindDrag(card, { kind: 'hand', j });
+    if (!C.spectator) bindDrag(card, { kind: 'hand', j });
     return card;
   }
 

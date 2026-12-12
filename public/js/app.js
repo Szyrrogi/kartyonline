@@ -481,6 +481,7 @@
     useAccount(null, false);
     closeModal();
     inGame = false; lobbyMode = null; FR = null; incomingId = null;
+    setAuthMode('login');   // po wylogowaniu formularz wraca do logowania, nie do zakładania konta
     showScreen('login');
     $('#name-input').value = store.name || '';
     $('#acc-pass').value = '';
@@ -739,30 +740,40 @@
     $('#deck-count').textContent = `${bd.cards.length}/20`;
   }
   // Wybór zaklęcia w wieży magi: tylko zaklęcia wybranej szkoły, które posiadasz; kliknięcie wybiera lub zdejmuje.
+  let orbQ = '';
+  // Lista zaklęć do wyboru w wieży (filtrowana wyszukiwarką); odświeżana bez przebudowy pola szukania.
+  function fillOrbList(list) {
+    list.innerHTML = '';
+    const spells = CARDS.filter(c => !c.hidden && c.type === 'spell' && c.school === bd.school && (store.collection[c.id] || 0) > 0)
+      .filter(c => !orbQ || matchWords(c.name + ' ' + (c.text || ''), orbQ))
+      .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name, 'pl'));
+    if (!spells.length) list.append(el('p', { class: 'muted small', text: 'Brak zaklęć pasujących do wyszukiwania.' }));
+    for (const c of spells) {
+      list.append(cardEl(c.id, { sel: bd.orb === c.id, onclick: () => { bd.orb = c.id; bd.orbOpen = false; renderBuilder(); } }));
+    }
+  }
   function renderOrbPicker() {
     const box = $('#orb-picker'); box.innerHTML = '';
     if (!bd.school) { box.append(el('p', { class: 'muted small', text: 'Najpierw wybierz szkołę magii.' })); return; }
     const cur = bd.orb ? DB[bd.orb] : null;
+    // Po wyborze zaklęcia lista się zwija; „Zmień” otwiera ją ponownie.
+    const open = !cur || bd.orbOpen;
     box.append(el('div', { class: 'orb-now' },
       cur ? cardEl(cur.id, {}) : el('div', { class: 'orb-empty', text: 'brak' }),
       el('div', {},
         el('b', { text: cur ? cur.name : 'Nie wybrano zaklęcia' }),
-        cur ? el('button', { class: 'small-btn', text: 'Zdejmij', onclick: () => { bd.orb = null; renderBuilder(); } }) : null)));
+        cur ? el('button', { class: 'small-btn', text: 'Zdejmij', onclick: () => { bd.orb = null; bd.orbOpen = true; renderBuilder(); } }) : null,
+        cur && !open ? el('button', { class: 'small-btn', text: 'Zmień', onclick: () => { bd.orbOpen = true; renderBuilder(); } }) : null)));
+    if (!open) return;
+    box.append(el('input', { class: 'coll-search', type: 'search', placeholder: 'Szukaj zaklęcia…', autocomplete: 'off', value: orbQ,
+      oninput: (e) => { orbQ = e.target.value.trim().toLowerCase(); fillOrbList(box.querySelector('.orb-list')); } }));
     const list = el('div', { class: 'orb-list' });
-    const spells = CARDS.filter(c => !c.hidden && c.type === 'spell' && c.school === bd.school && (store.collection[c.id] || 0) > 0)
-      .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name, 'pl'));
-    if (!spells.length) list.append(el('p', { class: 'muted small', text: 'Nie masz zaklęć tej szkoły w kolekcji.' }));
-    for (const c of spells) {
-      list.append(cardEl(c.id, { sel: bd.orb === c.id, onclick: () => { bd.orb = bd.orb === c.id ? null : c.id; renderBuilder(); } }));
-    }
+    fillOrbList(list);
     box.append(list);
   }
   let poolQ = '';
   function matchPoolQ(c) {
-    if (!poolQ) return true;
-    const hay = [c.name, c.text || '', c.type === 'spell' ? 'zaklęcie' : 'jednostka',
-      c.faction ? R.FACTIONS[c.faction] : '', c.school ? R.SCHOOLS[c.school] : '', ...(c.tags || [])].join(' ').toLowerCase();
-    return poolQ.split(/\s+/).every(w => hay.includes(w));
+    return !poolQ || matchWords(cardHay(c), poolQ);
   }
   function isPoolCard(id) {
     const c = DB[id];
@@ -906,6 +917,16 @@
   const cardOrder = (a, b) => a.cost - b.cost || (a.type > b.type ? 1 : -1) || a.name.localeCompare(b.name, 'pl');
   const MANA_MAX = 7; // 7 oznacza "7 i więcej"
   let collBound = false;
+  // Wyszukiwanie: każde wpisane słowo musi zaczynać któreś słowo w tekście karty
+  // („wodn” trafia Wodnika i Wodne Wrota, ale nie Przewodnika).
+  function matchWords(hay, q) {
+    const words = String(hay).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    return q.split(/\s+/).filter(Boolean).every(w => words.some(x => x.startsWith(w)));
+  }
+  function cardHay(c) {
+    return [c.name, c.text || '', c.type === 'spell' ? 'zaklęcie' : 'jednostka',
+      c.faction ? R.FACTIONS[c.faction] : '', c.school ? R.SCHOOLS[c.school] : '', ...(c.tags || [])].join(' ');
+  }
   function matchColl(c) {
     if (coll.type === 'unit' && c.type !== 'unit') return false;
     if (coll.type === 'spell' && c.type !== 'spell') return false;
@@ -914,11 +935,7 @@
     if (c.type === 'spell' && coll.schools.size && !coll.schools.has(c.school)) return false;
     if (coll.mana.size && !coll.mana.has(Math.min(c.cost, MANA_MAX))) return false;
     if (coll.rarity !== 'all' && R.rarityOf(c) !== coll.rarity) return false;
-    if (coll.q) {
-      const hay = [c.name, c.text || '', c.type === 'spell' ? 'zaklęcie' : 'jednostka',
-        c.faction ? R.FACTIONS[c.faction] : '', c.school ? R.SCHOOLS[c.school] : '', ...(c.tags || [])].join(' ').toLowerCase();
-      if (!coll.q.split(/\s+/).every(w => hay.includes(w))) return false;
-    }
+    if (coll.q && !matchWords(cardHay(c), coll.q)) return false;
     return true;
   }
   function chip(text, on, onclick) { return el('button', { class: 'chip' + (on ? ' on' : ''), text, onclick }); }
@@ -1032,7 +1049,7 @@
     if (!collBound) {
       collBound = true;
       $('#coll-search').addEventListener('input', (e) => { coll.q = e.target.value.trim().toLowerCase(); renderCollGrid(); });
-      $('#pool-search').addEventListener('input', (e) => { poolQ = e.target.value.trim().toLowerCase(); renderPool(); });
+      $('#pool-search').addEventListener('input', (e) => { poolQ = e.target.value.trim().toLowerCase(); if (bd) renderPool(); });
     }
     renderDeckList();
     if (deckMode !== 'none') { renderDecks(); return; }

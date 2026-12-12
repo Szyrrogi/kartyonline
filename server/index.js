@@ -104,10 +104,10 @@ function detachAccount(p) {
   p.login = null; p.avatar = null; p.name = 'Gracz';
   if (prev) presenceChanged({ login: prev });
 }
-// Widok dla podglądającego: perspektywa oglądanego gracza, ale bez jego ręki.
+// Widok dla podglądającego: perspektywa oglądanego znajomego razem z jego ręką (jak w Hearthstone).
+// Ręka przeciwnika zostaje ukryta – view() podaje z niej tylko liczbę kart.
 function spectatorView(st, seat) {
-  const v = view(st, seat);
-  return { ...v, me: { ...v.me, hand: [] } };
+  return view(st, seat);
 }
 function stopWatching(p) {
   if (p.watching) p.watching.spectators.delete(p);
