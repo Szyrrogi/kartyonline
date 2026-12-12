@@ -453,7 +453,7 @@ function beginTurn(st, ev) {
   if (allUnits(st).some(u => u.owner === s && DB[u.cid].fx === 'adept')) refillTower(st, s);
   for (let r = 0; r < ROWS; r++) {
     if (st.weather[r].includes('fire')) {
-      for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2, {}, ev);
+      for (const uid of [...st.rows[r].units]) { if (DB[st.units[uid].cid].ognioodporny) continue; dealDamage(st, uid, 2, {}, ev); }
     }
   }
   // Kamikaze (arkusz): na początku tury swojego właściciela zadaje 3 punkty obrażeń w swoim rzędzie i w rzędzie przed sobą.
@@ -673,6 +673,8 @@ function castTowerRandom(st, seat, ev) {
 }
 
 function runFx(st, seat, fx, ctx, ev) {
+  // Historia gry: efekt jednostki (np. położenia) zostaje zapisany, nawet jeśli nic nie zmienił.
+  if (ev && ctx.uid != null && st.units[ctx.uid]) ev.push({ k: 'fx', seat, cid: st.units[ctx.uid].cid, fx });
   const p = st.players[seat];
   const o = st.players[1 - seat];
   const t = ctx.t || {};
@@ -680,12 +682,14 @@ function runFx(st, seat, fx, ctx, ev) {
     case 'pirat': p.coins += 2; break;
     case 'coin': p.mana += 1 + spellPower(st, seat); break;
     case 'profesor': p.reload = true; break; // Przeładowanie aktywne do końca gry
-    case 'drawBig': { // dobiera pierwszą kartę o koszcie 6, 7 lub 8 z talii
-      const idx = [...p.deck.keys()].reverse().find(i => [6, 7, 8].includes(DB[p.deck[i].cid].cost));
-      if (idx == null) break;
-      const [inst] = p.deck.splice(idx, 1);
-      if (p.hand.length >= HAND_MAX) p.gy.push(inst); else p.hand.push(inst);
-      if (ev) ev.push({ k: 'draw', seat, iid: inst.iid });
+    case 'drawBig': { // dobiera do 3 kart o koszcie 6, 7 lub 8 z talii (od końca talii)
+      for (let n = 0; n < 3; n++) {
+        const idx = [...p.deck.keys()].reverse().find(i => [6, 7, 8].includes(DB[p.deck[i].cid].cost));
+        if (idx == null) break;
+        const [inst] = p.deck.splice(idx, 1);
+        if (p.hand.length >= HAND_MAX) p.gy.push(inst); else p.hand.push(inst);
+        if (ev) ev.push({ k: 'draw', seat, iid: inst.iid });
+      }
       break;
     }
     case 'armata': {
@@ -762,7 +766,7 @@ function runFx(st, seat, fx, ctx, ev) {
     }
     case 'shield': friendUnit(st, seat, t.uid).shield = true; break;
     case 'evolve': { // Ewoluuj: jednostka zamienia się w losową o koszcie o 1 większym
-      const u = friendUnit(st, seat, t.uid);
+      const u = anyUnit(st, t.uid); // swoja albo wroga jednostka (mur odpada w anyUnit)
       const pick = randomUnitOfCost(st, DB[u.cid].cost + 1);
       if (!pick) fail('Brak jednostki o koszcie ' + (DB[u.cid].cost + 1));
       u.cid = pick.id;

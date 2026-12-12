@@ -89,7 +89,8 @@
         return [{ type: 'unit', side: 'any', dmg: true }];
       case 'hpEot3': case 'bounceAny': case 'atk4': case 'doubleDmg':
         return [{ type: 'unit', side: 'any' }];
-      case 'shield': case 'evolve': case 'extraMove': case 'sacrifice': case 'hpEot4Friend': case 'plus4atk': case 'chimera':
+      case 'evolve': return [{ type: 'unit', side: 'any' }];
+      case 'shield': case 'extraMove': case 'sacrifice': case 'hpEot4Friend': case 'plus4atk': case 'chimera':
         return [{ type: 'unit', side: 'friend' }];
       case 'bounceFriend': return [{ type: 'unit', side: 'friend', optional: true }];
       case 'moveFriend': return [{ type: 'unit', side: 'friend' }, { type: 'row', own: true }];
@@ -275,7 +276,7 @@
     const s = cur();
     if (!s || s.type !== 'row' || !rowCandidate(s, r)) return false;
     build.t.row = r;
-    if (build.isUnit) { build.row = r; build.pos = pos; }
+    if (build.isUnit && s.own) { build.row = r; build.pos = pos; } // tylko krok wystawienia; kolejne kroki rzędu (np. sztorm) to cel efektu
     completeStep();
     return true;
   }
@@ -555,7 +556,7 @@
           : E('span', { class: 'htag', title: 'Wieża magi przeciwnika', text: 'Wieża: pusta' }),
         E('span', { class: 'htag', title: 'Karty w ręce przeciwnika', text: `🂠 ${o.hand}` }),
         E('span', { class: 'htag', title: 'Talia przeciwnika', text: `talia ${o.deck}` }),
-        E('span', { class: 'htag gold', title: 'Cmentarz przeciwnika', style: 'cursor:pointer', text: `☠ ${o.gy.length}`, onclick: () => showGy(1 - seat) }),
+        gyTag('Cmentarz przeciwnika', o.gy, 1 - seat),
         E('span', { class: 'htag gold', title: 'Monety przeciwnika', text: `🪙 ${o.coins}` }),
         E('span', { class: 'htag mana-o', text: `◆ ${o.mana}/${o.maxMana}` })),
       E('div', { class: 'gtop-r' },
@@ -586,7 +587,7 @@
 
   // Historia walki ikonami (jak w karciankach): najnowsze na dole, bez przewijania.
   const historyItems = [];
-  const HIST_ICON = { play: ['🃏', 'play'], spell: ['✨', 'spell'], move: ['➤', 'move'], dmg: ['💥', 'dmg'], die: ['💀', 'die'], capture: ['🚩', 'capture'], wall: ['🧱', 'wall'], summon: ['⬆', 'summon'], bounce: ['↩', 'bounce'], shield: ['🛡', 'shield'] };
+  const HIST_ICON = { fx: ['✦', 'fx'], play: ['🃏', 'play'], spell: ['✨', 'spell'], move: ['➤', 'move'], dmg: ['💥', 'dmg'], die: ['💀', 'die'], capture: ['🚩', 'capture'], wall: ['🧱', 'wall'], summon: ['⬆', 'summon'], bounce: ['↩', 'bounce'], shield: ['🛡', 'shield'] };
   function histEntries(events, nameOf, cidOf) {
     const out = [];
     for (const ev of events || []) {
@@ -604,6 +605,7 @@
       else if (ev.k === 'capture') text = `Przejęto rząd ${ev.row + 1}`;
       else if (ev.k === 'wall') text = `${ev.seat === seat ? 'Twój' : 'Wrogi'} mur −${ev.n}`;
       else if (ev.k === 'shield') text = `${nameOf(ev.uid)} – osłona`;
+      else if (ev.k === 'fx') text = `${who}: efekt ${cardName(ev.cid)}`;
       const cids = ev.cid ? [ev.cid] : (ev.uid != null && cidOf && cidOf(ev.uid) ? [cidOf(ev.uid)] : []);
       out.push({ icon: meta[0], cls: meta[1], text, cids, who: ev.seat === seat ? 'me' : 'opp' });
     }
@@ -845,7 +847,7 @@
         E('span', { class: 'htag gold', title: 'Twój mur', text: `🧱 ${me().wall}` }),
         E('span', { class: 'htag gold', title: 'Monety potyczki (osobna waluta, nie mana)', text: `🪙 ${me().coins}` }),
         E('span', { class: 'htag', title: 'Talia', text: `talia ${me().deck}` }),
-        E('span', { class: 'htag gold', style: 'cursor:pointer', title: 'Twój cmentarz', text: `☠ ${me().gy.length}`, onclick: () => showGy(seat) }),
+        gyTag('Twój cmentarz', me().gy, seat),
         C.spectator ? null : power,
         E('div', { class: 'crystals' }, ...crystalsFor(me().mana, me().maxMana)),
         E('span', { class: 'mana-lbl', text: `${me().mana}/${me().maxMana}` })),
@@ -1275,15 +1277,17 @@
   }
 
   let holdTimer = null, pendingView = null, warnedTurn = -1;
+  // Znacznik cmentarza: klik otwiera listę, a najechanie pokazuje jego karty.
+  function gyTag(title, pile, who) {
+    const el = E('span', { class: 'htag gold', title, style: 'cursor:pointer', 'data-cids': pile.map(c => c.cid).join(','), text: `☠ ${pile.length}`, onclick: () => showGy(who) });
+    bindPreview(el);
+    return el;
+  }
   function showTurnWarn() {
     const host = document.getElementById('screen-game');
     if (!host) return;
     removeTurnWarn(false);
-    const w = E('div', { id: 'turn-warn' },
-      E('div', { class: 'tw-panel' },
-        E('div', { class: 'tw-num', text: '10' }),
-        E('div', { class: 'tw-txt', text: 'sekund do końca tury' }),
-        E('div', { class: 'tw-bar' }, E('i'))));
+    const w = E('div', { id: 'turn-warn' }, E('div', { class: 'tw-bar' }, E('i')));
     host.append(w);
   }
   // Zanikanie paska (przy zmianie tury albo po czasie); nie zostaje na ekranie w następnej turze.

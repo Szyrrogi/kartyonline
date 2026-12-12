@@ -67,7 +67,7 @@
 
   // Słowa kluczowe w opisie karty pogrubiamy (najdłuższe najpierw, żeby "Nieograniczony ruch" nie rozpadło się na części).
   const KEYWORDS = ['Nieograniczony ruch', 'Odporny na ataki z dystansu', 'Kontratak strzelecki', 'Atak z dystansu', 'Ataki dystansowe', 'Atak dystansowy',
-    'Ruchliwość', 'Tchórz', 'Ewoluuj', 'Ochrona', 'Ochronę', 'Wodnik', 'Moc zaklęć', 'Sztorm', 'sztorm', 'Kradzież życia', 'Weteran', 'Położenie', 'Moc specjalna', 'Pasywna', 'Przeładowanie', 'Zasięg', 'Ataki z dystansu'];
+    'Ruchliwość', 'Tchórz', 'Ewoluuj', 'Ochrona', 'Ochronę', 'Wodnik', 'Moc zaklęć', 'Sztorm', 'sztorm', 'Odporny na podpalone pola', 'Kradzież życia', 'Weteran', 'Położenie', 'Moc specjalna', 'Pasywna', 'Przeładowanie', 'Zasięg', 'Ataki z dystansu'];
   // Odmiana w tekście karty -> hasło podstawowe (w panelu słów kluczowych zawsze mianownik).
   const KW_CANON = { 'Ochronę': 'Ochrona', 'sztorm': 'Sztorm' };
   const KW_RE = new RegExp('(' + KEYWORDS.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g');
@@ -111,6 +111,7 @@
     'Ochrona': 'Blokuje następne punkty obrażeń, jakie otrzyma jednostka.',
     'Moc zaklęć': 'Zwiększa pogrubione liczby na zaklęciach i efektach o tyle, ile wynosi moc zaklęć.',
     'Kradzież życia': 'Zadane przez tę jednostkę obrażenia leczą ją o tyle samo (zmniejszają jej obrażenia w ataku).',
+    'Odporny na podpalone pola': 'Nie otrzymuje obrażeń od podpalonego rzędu (efekt ognia).',
     'Sztorm': 'Efekt wody na rzędzie: jednostki w nim dostają -1/-1 (Wodnik: +1/1).',
     'Wodnik': 'Gdy jej rząd jest zalany sztormem (efekt wody), ta jednostka dostaje +1/1 zamiast -1/-1.',
   };
@@ -756,6 +757,13 @@
     }
     box.append(list);
   }
+  let poolQ = '';
+  function matchPoolQ(c) {
+    if (!poolQ) return true;
+    const hay = [c.name, c.text || '', c.type === 'spell' ? 'zaklęcie' : 'jednostka',
+      c.faction ? R.FACTIONS[c.faction] : '', c.school ? R.SCHOOLS[c.school] : '', ...(c.tags || [])].join(' ').toLowerCase();
+    return poolQ.split(/\s+/).every(w => hay.includes(w));
+  }
   function isPoolCard(id) {
     const c = DB[id];
     if (!c || c.hidden || !bd.faction || !bd.school) return false;
@@ -766,7 +774,7 @@
     const pool = $('#pool'); pool.innerHTML = '';
     if (!bd.faction || !bd.school) { pool.append(el('p', { class: 'muted', text: 'Wybierz frakcję i szkołę, żeby zobaczyć karty.' })); return; }
     const counts = deckCounts();
-    const list = CARDS.filter(c => isPoolCard(c.id)).sort(cardOrder);
+    const list = CARDS.filter(c => isPoolCard(c.id) && matchPoolQ(c)).sort(cardOrder);
     for (const c of list) {
       const have = store.collection[c.id] || 0;
       const used = counts[c.id] || 0;
@@ -1024,6 +1032,7 @@
     if (!collBound) {
       collBound = true;
       $('#coll-search').addEventListener('input', (e) => { coll.q = e.target.value.trim().toLowerCase(); renderCollGrid(); });
+      $('#pool-search').addEventListener('input', (e) => { poolQ = e.target.value.trim().toLowerCase(); renderPool(); });
     }
     renderDeckList();
     if (deckMode !== 'none') { renderDecks(); return; }

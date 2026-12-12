@@ -881,3 +881,14 @@ test('Wodna Dobra draws the first card of cost 6-8 from the deck', () => {
   assert.equal(st.players[p].hand.length, before - 1 + 1);
   assert.ok(st.players[p].hand.some(i => i.cid === 'b_profesor'));
 });
+
+test('Głębinowa Dobra draws up to 3 cards of cost 6-8 from the deck', () => {
+  let st = started();
+  const p = st.active;
+  for (let i = 0; i < 4; i++) st.players[p].deck.push({ iid: st.nextIid++, cid: 'b_profesor' });
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_w8' });
+  giveMana(st, p, 3);
+  const deckBefore = st.players[p].deck.length;
+  st = act(st, p, { type: 'play', h: 0 }).state;
+  assert.equal(deckBefore - st.players[p].deck.length, 3, 'dobiera 3 karty');
+});

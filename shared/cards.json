@@ -173,7 +173,7 @@
     "fx": "reveal3",
     "trig": "play",
     "partial": true,
-    "text": "Położenie: podejrzyj 3 karty z wierzchu talii przeciwnika (tylko podgląd)."
+    "text": "Położenie: podejrzyj 3 karty z wierzchu talii przeciwnika."
   },
   {
     "id": "n_demon_obok",
@@ -194,7 +194,7 @@
     "name": "Mag Życia",
     "type": "unit",
     "faction": "barb",
-    "cost": 3,
+    "cost": 4,
     "atk": 2,
     "hp": 1,
     "rarity": 1,
@@ -1558,7 +1558,8 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: przywróć 1 zdrowia swoim murom."
+    "text": "Wodnik 1. Położenie: przywróć 1 zdrowia swoim murom.",
+    "wodnik": true
   },
   {
     "id": "e_woda_2",
@@ -1575,7 +1576,8 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: przywróć 2 zdrowia swoim murom."
+    "text": "Wodnik 1. Położenie: przywróć 2 zdrowia swoim murom.",
+    "wodnik": true
   },
   {
     "id": "e_woda_3",
@@ -1592,7 +1594,8 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: przywróć 3 zdrowia swoim murom."
+    "text": "Wodnik 1. Położenie: przywróć 3 zdrowia swoim murom.",
+    "wodnik": true
   },
   {
     "id": "e_woda_4",
@@ -1609,7 +1612,8 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: przywróć 4 zdrowia swoim murom."
+    "text": "Wodnik 1. Położenie: przywróć 4 zdrowia swoim murom.",
+    "wodnik": true
   },
   {
     "id": "e_woda_5",
@@ -1626,7 +1630,8 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: przywróć 5 zdrowia swoim murom."
+    "text": "Wodnik 1. Położenie: przywróć 5 zdrowia swoim murom.",
+    "wodnik": true
   },
   {
     "id": "e_ogien_1",
@@ -1643,7 +1648,8 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 1 punkt obrażeń wybranemu wrogowi."
+    "text": "Odporny na podpalone pola. Położenie: zadaj 1 punkt obrażeń wybranemu wrogowi.",
+    "ognioodporny": true
   },
   {
     "id": "e_ogien_2",
@@ -1660,7 +1666,8 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 2 punkty obrażeń wybranemu wrogowi."
+    "text": "Odporny na podpalone pola. Położenie: zadaj 2 punkty obrażeń wybranemu wrogowi.",
+    "ognioodporny": true
   },
   {
     "id": "e_ogien_3",
@@ -1677,7 +1684,8 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 3 punkty obrażeń wybranemu wrogowi."
+    "text": "Odporny na podpalone pola. Położenie: zadaj 3 punkty obrażeń wybranemu wrogowi.",
+    "ognioodporny": true
   },
   {
     "id": "e_ogien_4",
@@ -1694,7 +1702,8 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 4 punkty obrażeń wybranemu wrogowi."
+    "text": "Odporny na podpalone pola. Położenie: zadaj 4 punkty obrażeń wybranemu wrogowi.",
+    "ognioodporny": true
   },
   {
     "id": "e_ogien_5",
@@ -1711,7 +1720,8 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 5 punktów obrażeń wybranemu wrogowi."
+    "text": "Odporny na podpalone pola. Położenie: zadaj 5 punktów obrażeń wybranemu wrogowi.",
+    "ognioodporny": true
   },
   {
     "id": "e_ziemia_1",
@@ -2442,7 +2452,7 @@
     "name": "Potop Pradawnych Mórz",
     "type": "spell",
     "school": "water",
-    "cost": 4,
+    "cost": 5,
     "rarity": 2,
     "fx": "floodAll",
     "trig": "spell",
@@ -2514,6 +2524,6 @@
     "fx": "drawBig",
     "trig": "spell",
     "todo": false,
-    "text": "Dobierz kartę o koszcie 6, 7 lub 8 z talii."
+    "text": "Dobierz 3 karty o koszcie 6, 7 lub 8 z talii."
   }
 ]
