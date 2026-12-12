@@ -568,8 +568,15 @@ function play(st, seat, a, ev) {
     if (ev) ev.push({ k: 'play', uid: u.uid, cid: u.cid, seat });
     log(st, `${p.name} zagrywa ${def.name}`);
     if (def.trig === 'play' && def.fx) {
-      const times = taktykOn(st, seat) ? 2 : 1;
-      for (let i = 0; i < times; i++) runFx(st, seat, def.fx, { t, uid: u.uid }, ev);
+      runFx(st, seat, def.fx, { t, uid: u.uid }, ev);
+      if (taktykOn(st, seat)) {
+        // Taktyk: druga aktywacja. Wybór z cmentarza został już zużyty przez pierwszą (ten sam indeks
+        // wskazywałby inną kartę albo nic), więc druga go nie dostaje; jej błąd nie cofa zagrania.
+        const t2 = { ...t }; delete t2.gy; delete t2.gys;
+        const snap = structuredClone(st);
+        try { runFx(st, seat, def.fx, { t: t2, uid: u.uid }, ev); }
+        catch (e) { if (!(e instanceof GameError)) throw e; Object.assign(st, snap); log(st, `Druga aktywacja (Taktyk) ${def.name}: ${e.message}`); }
+      }
     }
     // Nekrolord: każdy zagrany Szkielet dodaje kolejnego do ręki
     if ((def.tags || []).includes('Szkielet') && allUnits(st).some(x => x.owner === seat && DB[x.cid].fx === 'nekroSzkielet')) p.hand.push(mkInst(st, 'c_szkielet'));

@@ -961,3 +961,18 @@ test('storm (a penalty, not a lost buff) still kills a 1 HP unit', () => {
   st = act(st, q, { type: 'play', h: 0, t: { row } }).state;
   assert.ok(!st.units[imp.uid], 'sztorm zabija jednostkę z 1 HP');
 });
+
+test('Ludź with Taktyk: revives the chosen card once, no "missing card" error, no unchosen revive', () => {
+  let st = started();
+  const p = st.active;
+  const own = p === 0 ? 0 : 5;
+  put(st, 'h_taktyk', p, own);
+  st.players[p].gy = [{ iid: st.nextIid++, cid: 'n_gargoyl' }, { iid: st.nextIid++, cid: 'h_chlop' }];
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'h_ludz' });
+  giveMana(st, p, 20);
+  st = act(st, p, { type: 'play', h: 0, row: own, t: { gy: 0 } }).state;
+  const mine = Object.values(st.units).filter(u => u.owner === p).map(u => u.cid);
+  assert.ok(mine.includes('n_gargoyl'), 'wybrana karta wskrzeszona');
+  assert.ok(!mine.includes('h_chlop'), 'niewybrana karta zostaje na cmentarzu');
+  assert.deepEqual(st.players[p].gy.map(i => i.cid), ['h_chlop']);
+});

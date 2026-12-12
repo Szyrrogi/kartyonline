@@ -1284,9 +1284,9 @@
   }
 
   let holdTimer = null, pendingView = null, warnedTurn = -1;
-  // Znacznik cmentarza: klik otwiera listę, a najechanie pokazuje jego karty.
+  // Znacznik cmentarza: klik otwiera listę, a najechanie pokazuje jego karty (widok podaje cmentarz jako listę id kart).
   function gyTag(title, pile, who) {
-    const el = E('span', { class: 'htag gold gy-pill', title, style: 'cursor:pointer', 'data-cids': pile.map(c => c.cid).join(','), text: `☠ ${pile.length}`, onclick: () => showGy(who) });
+    const el = E('span', { class: 'htag gold gy-pill', title, style: 'cursor:pointer', 'data-cids': pile.join(','), text: `☠ ${pile.length}`, onclick: () => showGy(who) });
     bindPreview(el);
     return el;
   }
