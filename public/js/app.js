@@ -94,7 +94,7 @@
   const KW_INFO = {
     'Ewoluuj': 'Jednostka zamienia się w losową jednostkę o koszcie o 1 większym.',
     'Nieograniczony ruch': 'Jednostka może przesunąć się dowolnie daleko w jednej turze, a nie tylko o jeden rząd.',
-    'Ruchliwość': 'Jednostka zagrana w tej turze musi się ruszyć w swojej następnej turze. Jeśli się nie ruszy, ginie na koniec tury.',
+    'Ruchliwość': 'Od tury po wystawieniu ta jednostka musi ruszyć się w każdej Twojej turze. Jeśli się nie ruszy, ginie na koniec tury.',
     'Atak z dystansu': 'Sięga o jeden rząd dalej i nie dostaje kontrataku od celu.',
     'Ataki z dystansu': 'Sięga o jeden rząd dalej i nie dostaje kontrataku od celu.',
     'Ataki dystansowe': 'Atak z dystansu: sięga o jeden rząd dalej i nie dostaje kontrataku.',

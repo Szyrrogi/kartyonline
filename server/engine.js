@@ -48,7 +48,7 @@ function enemyUnit(st, seat, uid) { const u = anyUnit(st, uid); if (u.owner === 
 function enemyTarget(st, seat, uid) { const u = damageTarget(st, seat, uid); if (u.owner === seat) fail('Cel musi być wrogiem'); return u; }
 function friendUnit(st, seat, uid) { const u = anyUnit(st, uid); if (u.owner !== seat) fail('Cel musi być Twoją jednostką'); return u; }
 function checkAct(u) {
-  if (u.sick) fail('Jednostka zagrana w tej turze może działać dopiero w następnej');
+  if (u.sick) fail('Ta jednostka może działać dopiero w następnej turze (świeżo wystawiona lub po ewolucji)');
   if (u.used) fail('Ta jednostka już działała w tej turze');
   if (DB[u.cid].tchorz) fail('Tchórz nie może atakować');
 }
@@ -244,7 +244,11 @@ function stats(st, u) {
     case 'nomadzi': { const n = count(x => DB[x.cid].faction === 'nomad'); bonA += 2 * n; bonH += 2 * n; break; }
     case 'sokol': { const n = count(x => x.cid === u.cid); bonA += 2 * n; break; }
     case 'wilk': { bonA += count(x => x.owner === seat && x.cid === u.cid); break; } // +1 za każdego innego własnego wilka
-    case 'przewodnik': { const n = count(x => x.owner === seat && x.row === row && DB[x.cid].faction === 'nomad'); bonA += 3 * n; bonH += 3 * n; break; } // +3/3 za każdego innego Nomadę w swoim rzędzie
+    case 'przewodnik': { // +3/3, gdy w rzędzie stoją co najmniej 3 Pustynne Przewodniki (licząc tego)
+      const n = 1 + count(x => x.owner === seat && x.row === row && DB[x.cid].fx === 'przewodnik');
+      if (n >= 3) { bonA += 3; bonH += 3; }
+      break;
+    }
     case 'krasnalHome': if (HOME_ROWS[seat].includes(row)) { bonA += 1; bonH += 1; } break;
     case 'asasyn': if (HOME_ROWS[1 - seat].includes(row)) { bonA += 1; bonH += 1; } break;
     case 'wsparcie': if (ROW_TYPES[row] === 'sup') res.ranged = true; break;
@@ -263,7 +267,7 @@ function stats(st, u) {
   for (const x of all) {
     if (x.uid === u.uid || x.owner !== seat) continue;
     const cx = eff(x);
-    if (cx.fx === 'buff' && c.cost <= 1 && x.row === row) { bonA += 1; bonH += 1; } // Mentor Zastępu: tylko w swoim rzędzie
+    if (cx.fx === 'buff' && c.cost <= 1 && (x.row === row || frontRow(seat, x.row) === row)) { bonA += 1; bonH += 1; } // Mentor Zastępu: swój rząd i rząd przed sobą
     if (cx.fx === 'suport' && x.row === row) bonH += st.players[seat].reload ? 2 : 1; // Przeładowanie: +2 zamiast +1
   }
 
@@ -289,9 +293,9 @@ function costOf(st, seat, cid) {
   return Math.max(0, cost);
 }
 
-// Taktyk działa tylko na jednostki wystawione w jego rzędzie.
+// Taktyk działa na jednostki wystawione w jego rzędzie i w rzędzie przed nim.
 function taktykOn(st, seat, row) {
-  return allUnits(st).some(x => x.owner === seat && x.row === row && DB[x.cid].fx === 'taktyk');
+  return allUnits(st).some(x => x.owner === seat && (x.row === row || frontRow(seat, x.row) === row) && DB[x.cid].fx === 'taktyk');
 }
 
 // ---------- zadawanie punktów obrażeń ----------
@@ -577,21 +581,25 @@ function play(st, seat, a, ev) {
       // pusty cmentarz), efekt przepada, a jednostka zostaje na planszy.
       const noTarget = t.uid == null && !(t.uids && t.uids.length) && t.gy == null && !(t.gys && t.gys.length);
       const snap = noTarget ? structuredClone(st) : null;
+      const doubled = taktykOn(st, seat, u.row); // Taktyk liczy się w chwili wystawienia jednostki
+      const evLen = ev ? ev.length : 0;
       try { runFx(st, seat, def.fx, { t, uid: u.uid }, ev); }
       catch (e) {
         if (!(e instanceof GameError) || !noTarget) throw e;
         Object.assign(st, snap);
+        if (ev) ev.length = evLen;
         log(st, `Efekt położenia ${def.name} nie został aktywowany (brak celu)`);
       }
-      if (taktykOn(st, seat, u.row)) {
+      if (doubled && st.units[u.uid]) {
         // Taktyk: druga aktywacja. Pierwszy wybór z cmentarza jest już zużyty, więc druga bierze drugi wybór (gy2);
         // indeks liczony jest na cmentarzu sprzed pierwszej aktywacji, więc przesuwamy go o zabraną kartę.
         // Błąd drugiej aktywacji nie cofa zagrania.
         const t2 = { ...t }; delete t2.gy; delete t2.gys; delete t2.gy2;
         if (Number.isInteger(t.gy2) && t.gy2 !== t.gy) t2.gy = Number.isInteger(t.gy) && t.gy2 > t.gy ? t.gy2 - 1 : t.gy2;
         const snap = structuredClone(st);
-        try { runFx(st, seat, def.fx, { t: t2, uid: u.uid }, ev); }
-        catch (e) { if (!(e instanceof GameError)) throw e; Object.assign(st, snap); log(st, `Druga aktywacja (Taktyk) ${def.name}: ${e.message}`); }
+        const evLen2 = ev ? ev.length : 0;
+        try { runFx(st, seat, def.fx, { t: t2, uid: u.uid, taktyk: true }, ev); }
+        catch (e) { if (!(e instanceof GameError)) throw e; Object.assign(st, snap); if (ev) ev.length = evLen2; log(st, `Druga aktywacja (Taktyk) ${def.name}: ${e.message}`); }
       }
     }
     // Nekrolord: każdy zagrany Szkielet dodaje kolejnego do ręki
@@ -723,7 +731,7 @@ function castTowerRandom(st, seat, ev) {
 
 function runFx(st, seat, fx, ctx, ev) {
   // Historia gry: efekt jednostki (np. położenia) zostaje zapisany, nawet jeśli nic nie zmienił.
-  if (ev && ctx.uid != null && st.units[ctx.uid]) ev.push({ k: 'fx', seat, cid: st.units[ctx.uid].cid, fx });
+  if (ev && ctx.uid != null && st.units[ctx.uid]) ev.push({ k: 'fx', seat, cid: st.units[ctx.uid].cid, fx, taktyk: !!ctx.taktyk });
   const p = st.players[seat];
   const o = st.players[1 - seat];
   const t = ctx.t || {};
@@ -774,7 +782,7 @@ function runFx(st, seat, fx, ctx, ev) {
     case 'draw1': drawCards(st, seat, 1, ev); break;
     case 'draw2': drawCards(st, seat, 2 + spellPower(st, seat), ev); break;
     case 'mill2':
-      { const c = o.deck.pop(); if (c) o.gy.push(c); } // Saper: 1 karta z wierzchu talii przeciwnika
+      { const c = o.deck.pop(); if (c) { o.gy.push(c); if (ev) ev.push({ k: 'mill', seat: 1 - seat, cid: c.cid, by: ctx && ctx.uid != null && st.units[ctx.uid] ? st.units[ctx.uid].cid : null }); } } // Saper: 1 karta z wierzchu talii przeciwnika
       break;
     case 'discardOwn': {
       if (!p.hand.length) break;
@@ -819,6 +827,7 @@ function runFx(st, seat, fx, ctx, ev) {
       const pick = randomUnitOfCost(st, DB[u.cid].cost + 1);
       if (!pick) fail('Brak jednostki o koszcie ' + (DB[u.cid].cost + 1));
       u.cid = pick.id;
+      u.sick = true; // po ewolucji jak świeżo wystawiona: bez ruchu i ataku w tej turze
       break;
     }
     case 'moveFriend': {
@@ -864,7 +873,7 @@ function runFx(st, seat, fx, ctx, ev) {
         if (!v || isTower(v)) continue;
         if (ctx && v.uid === ctx.uid) continue; // Kameleon nie zmienia samego siebie
         const pick = randomUnitOfCost(st, DB[v.cid].cost + 1);
-        if (pick) v.cid = pick.id;
+        if (pick) { v.cid = pick.id; v.sick = true; } // po ewolucji bez ruchu i ataku w tej turze
       }
       break;
     }
@@ -1021,7 +1030,7 @@ function move(st, seat, uid, to, ev) {
   if (st.pending) fail('Czekamy na decyzję przeciwnika');
   const u = ownUnit(st, seat, uid);
   if (DB[u.cid].nieRusza) fail('Ta jednostka nie może się ruszać');
-  if (u.sick) fail('Jednostka zagrana w tej turze może się ruszyć dopiero w następnej');
+  if (u.sick) fail('Ta jednostka może się ruszyć dopiero w następnej turze (świeżo wystawiona lub po ewolucji)');
   const s = stats(st, u);
   if (!Number.isInteger(to) || to < 0 || to >= ROWS || to === u.row) fail('Zły rząd');
   const d = Math.abs(to - u.row);
@@ -1192,8 +1201,9 @@ function ability(st, seat, uid, t, ev) {
       const rows = c.fx === 'kamikaze' ? [u.row, frontRow(seat, u.row)] : [frontRow(seat, u.row)];
       for (const r of rows) {
         if (r == null) continue;
-        // Przeładowanie: Kamikaze 6, Rozbijacz Szyków 4 (bez niego 3).
-        for (const id of [...st.rows[r].units]) dealDamage(st, id, p.reload ? (c.fx === 'czart' ? 4 : 6) : 3, {}, ev);
+        // Rozbijacz Szyków: 2 (Przeładowanie 4); Kamikaze: 3 (Przeładowanie 6).
+        const dmg = c.fx === 'czart' ? (p.reload ? 4 : 2) : (p.reload ? 6 : 3);
+        for (const id of [...st.rows[r].units]) dealDamage(st, id, dmg, {}, ev);
       }
       break;
     }
@@ -1330,12 +1340,12 @@ function view(st, seat) {
     me: {
       name: me.name,
       hand: me.hand.map(i => ({ iid: i.iid, cid: i.cid, orb: !!i.orb, cost: costOf(st, seat, i.cid) })),
-      deck: me.deck.length, gy: me.gy.map(i => i.cid),
+      deck: me.deck.length, gy: me.gy.map(i => i.cid), gyRev: me.gy.map(i => i.revives || 0),
       mana: me.mana, coins: me.coins, maxMana: me.maxMana, wall: me.wall,
       mullLeft: me.mullLeft, keep: me.keep, orb: me.orb, powerCost: powerCost(me),
     },
     opp: {
-      name: op.name, hand: op.hand.length, deck: op.deck.length, gy: op.gy.map(i => i.cid),
+      name: op.name, hand: op.hand.length, deck: op.deck.length, gy: op.gy.map(i => i.cid), gyRev: op.gy.map(i => i.revives || 0),
       mana: op.mana, coins: op.coins, maxMana: op.maxMana, wall: op.wall, keep: op.keep, orb: op.orb,
       // Zaklęcie w wieży magi przeciwnika jest jawne (dopóki nie zostanie zagrane).
       tower: (op.hand.find(i => i.orb) || {}).cid || null,

@@ -272,7 +272,7 @@
     "fx": "czart",
     "trig": "active",
     "act": true,
-    "text": "Moc specjalna: zadaj 3 punkty obrażeń wszystkim jednostkom w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 4."
+    "text": "Moc specjalna: zadaj 2 punkty obrażeń wszystkim jednostkom w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 4."
   },
   {
     "id": "n_laki",
@@ -534,7 +534,7 @@
     "tags": [],
     "fx": "taktyk",
     "trig": "passive",
-    "text": "Efekty położenia Twoich jednostek wystawionych w tym rzędzie są aktywowane dwukrotnie."
+    "text": "Efekty położenia Twoich jednostek wystawionych w tym rzędzie i w rzędzie przed nim są aktywowane dwukrotnie."
   },
   {
     "id": "h_kon",
@@ -719,7 +719,7 @@
     "tags": [],
     "fx": "buff",
     "trig": "passive",
-    "text": "Twoje jednostki o koszcie 1 i mniejszym w tym rzędzie otrzymują +1/1."
+    "text": "Twoje jednostki o koszcie 1 i mniejszym w tym rzędzie i w rzędzie przed nim otrzymują +1/1."
   },
   {
     "id": "c_nekromanta",
@@ -1413,7 +1413,7 @@
     "faction": "nomad",
     "cost": 4,
     "atk": 2,
-    "hp": 4,
+    "hp": 3,
     "rarity": 1,
     "tags": [],
     "trig": "play",
@@ -1920,7 +1920,7 @@
     "moveAny": false,
     "fx": "przewodnik",
     "trig": "passive",
-    "text": "Ta jednostka otrzymuje +3/3 za każdego innego Nomadę w swoim rzędzie."
+    "text": "Ta jednostka otrzymuje +3/3, gdy w jej rzędzie są co najmniej 3 Twoje Pustynne Przewodniki (licząc ją)."
   },
   {
     "id": "k_kupiec",
@@ -2289,7 +2289,7 @@
     "trig": "play",
     "id": "b_ognik",
     "name": "Ognik Wiatru",
-    "faction": "elf",
+    "faction": "neutral",
     "cost": 3,
     "atk": 2,
     "hp": 2,

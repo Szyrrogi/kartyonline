@@ -2039,3 +2039,33 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 /* karta z „Dotyczy karty” z opisem pod spodem */
 .preview-refs .preview-ref { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 150px; }
 .preview-refs .preview-ref-text { font-size: 12px; line-height: 1.3; color: #f0e6cf; text-align: center; background: rgba(10, 8, 6, .82); border: 1px solid rgba(201, 162, 74, .45); border-radius: 6px; padding: 4px 6px; }
+
+/* Przeklęty Pirat na cmentarzu: statystyki po wskrzeszeniu i licznik wskrzeszeń */
+.card.rev-buffed .stats .atk, .card.rev-buffed .stats .hp { box-shadow: 0 0 0 2px #59d17a, 0 0 10px rgba(89, 209, 122, .8); }
+.card .rev-badge {
+  position: absolute; top: 34%; right: -4px; z-index: 5; padding: 2px 6px; border-radius: 8px;
+  font: 700 11px/1.2 system-ui, sans-serif; color: #d8ffe0; background: rgba(20, 70, 35, .92); border: 1px solid #59d17a;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .6); pointer-events: none;
+}
+
+/* Ruchliwość: jednostka musi się jeszcze ruszyć w tej turze */
+.bu.must-move { box-shadow: 0 0 0 2px #ff9a3c, 0 0 14px rgba(255, 140, 40, .75) !important; }
+.bu .must-move-tag {
+  position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); z-index: 6; white-space: nowrap;
+  padding: 1px 6px; border-radius: 8px; font: 700 10px/1.4 system-ui, sans-serif; color: #fff3e0;
+  background: rgba(150, 60, 0, .92); border: 1px solid #ffb066; pointer-events: none; animation: pulse 1.2s infinite;
+}
+
+/* wybór monet (Armata, Kapitan Piratów) */
+.coin-ask { text-align: center; min-width: 320px; }
+.coin-ask .coin-have { margin: -4px 0 12px; font-weight: 700; color: #7a5a12; }
+.coin-ask .coin-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 6px auto 12px; max-width: 420px; }
+.coin-ask .coin-chip {
+  width: 46px; height: 46px; border-radius: 50%; padding: 0; font: 800 18px/1 Georgia, serif; color: #5a3d00; cursor: pointer;
+  background: radial-gradient(circle at 35% 30%, #fff3b8, #f2c94c 45%, #b8860b 100%);
+  border: 2px solid #8a6200; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .18), 0 2px 4px rgba(0, 0, 0, .35); transition: transform .12s;
+}
+.coin-ask .coin-chip:hover { transform: translateY(-2px) scale(1.05); }
+.coin-ask .coin-chip.on { transform: translateY(-3px) scale(1.12); border-color: #2f7a1f; box-shadow: 0 0 0 3px #59d17a, 0 4px 10px rgba(0, 0, 0, .4); }
+.coin-ask .coin-preview { margin: 4px 0 14px; font-size: 16px; font-weight: 700; color: #3b2a10; }
+.coin-ask .row { justify-content: center; }

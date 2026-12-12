@@ -83,8 +83,9 @@
   function fxSteps(fx, cost, mana, isUnit) {
     const xMax = Math.max(0, mana);   // X płacone monetami potyczki (mana to 2. argument)
     switch (fx) {
-      case 'armata': return [{ type: 'x', max: xMax, label: 'Ile X monet wydać (tyle samo punktów obrażeń)?' }, { type: 'unit', side: 'enemy', dmg: true }];
-      case 'kapitan': return [{ type: 'x', max: xMax, label: 'Ile X monet wydać (+X/+X)?' }];
+      // Bez monet okno wyboru się nie pojawia (efekt przepada).
+      case 'armata': return xMax > 0 ? [{ type: 'x', max: xMax, label: 'Armata: ile monet wydać?', preview: (v) => `Zadasz ${v} ${C.R.obrazenia(v)} wybranemu wrogowi` }, { type: 'unit', side: 'enemy', dmg: true }] : [];
+      case 'kapitan': return xMax > 0 ? [{ type: 'x', max: xMax, label: 'Kapitan Piratów: ile monet wydać?', preview: (v) => `Kapitan dostanie +${v}/+${v}` }] : [];
       case 'dmgUnit2': case 'dmgUnit9':
         return [{ type: 'unit', side: 'any', dmg: true }];
       case 'hpEot3': case 'bounceAny': case 'atk4': case 'doubleDmg':
@@ -207,18 +208,25 @@
     }
     render();
   }
+  // Wybór liczby X (monety): żetony 0..max, podgląd efektu, potwierdzenie przyciskiem.
   function askNumber(s) {
-    C.openModal(E('div', {},
-      E('h3', { text: s.label || 'Podaj liczbę' }),
-      E('input', { id: 'xval', type: 'number', min: '0', max: String(s.max), value: String(s.max) }),
-      E('div', { class: 'row' },
-        E('button', { class: 'primary', text: 'OK', onclick: () => {
-          const v = Math.max(0, Math.min(s.max, parseInt($('#xval').value, 10) || 0));
-          build.t.x = v;
-          C.closeModal();
-          completeStep();
-        } }),
-        E('button', { text: 'Anuluj', onclick: () => { C.closeModal(); cancelBuild(); } }))));
+    let v = s.max;
+    const chips = E('div', { class: 'coin-chips' });
+    const prev = E('div', { class: 'coin-preview' });
+    const ok = E('button', { class: 'primary coin-ok' });
+    const draw = () => {
+      chips.querySelectorAll('.coin-chip').forEach((n) => n.classList.toggle('on', Number(n.dataset.v) === v));
+      prev.textContent = s.preview ? s.preview(v) : `X = ${v}`;
+      ok.textContent = v > 0 ? `Wydaj ${v} 🪙` : 'Nie wydawaj';
+    };
+    for (let i = 0; i <= s.max; i++) chips.append(E('button', { class: 'coin-chip', 'data-v': i, text: String(i), onclick: () => { v = i; draw(); } }));
+    ok.onclick = () => { build.t.x = v; C.closeModal(); completeStep(); };
+    C.openModal(E('div', { class: 'coin-ask' },
+      E('h3', { text: s.label || 'Ile monet wydać?' }),
+      E('div', { class: 'coin-have', text: `Masz ${s.max} 🪙` }),
+      chips, prev,
+      E('div', { class: 'row' }, ok, E('button', { text: 'Anuluj', onclick: () => { C.closeModal(); cancelBuild(); } }))));
+    draw();
   }
   function openGyPicker(s) {
     const picks = build.t.gys || [];
@@ -227,7 +235,7 @@
       list.innerHTML = '';
       for (const x of gyCandidates(s)) {
         const picked = s.multi ? picks.includes(x.idx) : false;
-        list.append(C.cardEl(x.cid, { small: true, sel: picked, onclick: () => {
+        list.append(gyCard(x.cid, x.idx, seat, { small: true, sel: picked, onclick: () => {
           if (s.multi) {
             const i = picks.indexOf(x.idx);
             if (i >= 0) picks.splice(i, 1);
@@ -274,7 +282,7 @@
     const row = rowOf(r);
     for (const n of document.querySelectorAll('.row-line[data-row="' + r + '"] .row-slots .bu[data-uid]')) {
       const b = n.getBoundingClientRect();
-      if (e.clientX < b.left + b.width / 2) { const i = row.units.indexOf(Number(n.dataset.uid)); return i >= 0 ? i : undefined; }
+      if (e.clientX < b.left + b.width / 2) { const i = row.units.findIndex(u => u.uid === Number(n.dataset.uid)); return i >= 0 ? i : undefined; } // row.units to obiekty jednostek
     }
     return undefined;
   }
@@ -286,7 +294,8 @@
     if (build.isUnit && s.own) {
       build.row = r; build.pos = pos; // tylko krok wystawienia; kolejne kroki rzędu (np. sztorm) to cel efektu
       // Taktyk w tym rzędzie: efekt położenia działa dwa razy, więc pojedynczy wybór z cmentarza robimy drugi raz.
-      const taktyk = rowOf(r).units.some(u => u.owner === seat && cardDef(u.cid).fx === 'taktyk');
+      const ahead = (x) => x + (seat === 0 ? 1 : -1);
+      const taktyk = V.rows.some(row => row.units.some(u => u.owner === seat && cardDef(u.cid).fx === 'taktyk' && (u.row === r || ahead(u.row) === r)));
       if (taktyk && !build.taktykDone) {
         build.taktykDone = true;
         for (let k = build.i + 1; k < build.steps.length; k++) {
@@ -435,6 +444,7 @@
     return {
       row: row ? Number(row.dataset.row) : null,
       uid: u && u.dataset.uid ? Number(u.dataset.uid) : null,
+      x, y,
     };
   }
   function highlightDrop(t) {
@@ -471,7 +481,8 @@
       const s = cur();
       if (!s) return;
       if (s.type === 'x' || s.type === 'gy' || s.type === 'hand') return; // otwarte okno wyboru
-      if (s.type === 'row' && t.row != null) { if (!commitRow(t.row)) cancelBuild('Tu nie możesz tego zagrać'); }
+      // Miejsce w rzędzie z punktu upuszczenia (przed jednostką, na której lewą połowę upuszczono).
+      if (s.type === 'row' && t.row != null) { if (!commitRow(t.row, posAt(t.row, { clientX: t.x }))) cancelBuild('Tu nie możesz tego zagrać'); }
       else if (s.type === 'unit' && t.uid != null) { const u = unitById(t.uid); if (!u || !commitUnit(u)) cancelBuild('Ten cel nie pasuje'); }
       else cancelBuild('Upuść kartę na podświetlony rząd lub cel');
       return;
@@ -617,7 +628,7 @@
     };
     return R[V.winReason] || (win ? 'Wygrałeś!' : 'Przegrałeś.');
   }
-  const HIST_ICON = { zaglada: ['🌑', 'zaglada'], fx: ['✦', 'fx'], play: ['🃏', 'play'], spell: ['✨', 'spell'], move: ['➤', 'move'], dmg: ['💥', 'dmg'], die: ['💀', 'die'], capture: ['🚩', 'capture'], wall: ['🧱', 'wall'], summon: ['⬆', 'summon'], bounce: ['↩', 'bounce'], shield: ['🛡', 'shield'] };
+  const HIST_ICON = { zaglada: ['🌑', 'zaglada'], mill: ['🗑', 'die'], fx: ['✦', 'fx'], play: ['🃏', 'play'], spell: ['✨', 'spell'], move: ['➤', 'move'], dmg: ['💥', 'dmg'], die: ['💀', 'die'], capture: ['🚩', 'capture'], wall: ['🧱', 'wall'], summon: ['⬆', 'summon'], bounce: ['↩', 'bounce'], shield: ['🛡', 'shield'] };
   function histEntries(events, nameOf, cidOf) {
     const out = [];
     for (const ev of events || []) {
@@ -635,7 +646,8 @@
       else if (ev.k === 'capture') text = `Przejęto rząd ${ev.row + 1}`;
       else if (ev.k === 'wall') text = `${ev.seat === seat ? 'Twój' : 'Wrogi'} mur −${ev.n}`;
       else if (ev.k === 'shield') text = `${nameOf(ev.uid)} – osłona`;
-      else if (ev.k === 'fx') text = `${who}: efekt ${cardName(ev.cid)}`;
+      else if (ev.k === 'fx') text = `${who}: efekt ${cardName(ev.cid)}${ev.taktyk ? ' (Taktyk)' : ''}`;
+      else if (ev.k === 'mill') text = `${ev.by ? cardName(ev.by) + ' odrzuca' : 'Odrzucono'} z talii ${ev.seat === seat ? 'Twojej' : 'wroga'}: ${cardName(ev.cid)}`;
       else if (ev.k === 'zaglada') text = `Zagłada ${ev.n}/${ev.max} na ${ev.seat === seat ? 'Ciebie' : 'wroga'}`;
       const cids = ev.cid ? [ev.cid] : (ev.uid != null && cidOf && cidOf(ev.uid) ? [cidOf(ev.uid)] : []);
       out.push({ icon: meta[0], cls: meta[1], text, cids, who: ev.seat === seat ? 'me' : 'opp' });
@@ -810,6 +822,7 @@
       if (!u.used && !moved) node.classList.add('ready');       // zielona: gotowa do działania
       else if (!u.used && moved) node.classList.add('moved');   // niebieska: ruszyła, jeszcze nie atakowała
       else if (u.used && !moved) node.classList.add('acted');   // żółta: zaatakowała, jeszcze nie ruszyła
+      if (d.ruch && !moved) { node.classList.add('must-move'); node.append(E('div', { class: 'must-move-tag', text: '🏃 rusz się!' })); } // Ruchliwość: bez ruchu ginie na koniec tury
     }
     if (sel && sel.uid === u.uid) node.classList.add('sel');
     if (sel && (sel.group.has(u.uid) || (sel.group.size && sel.uid === u.uid))) node.classList.add('group');
@@ -994,12 +1007,24 @@
       } }));
   }
 
+  // Karta z cmentarza. Przeklęty Pirat pokazuje statystyki, z jakimi wróci, i ile razy był już wskrzeszany.
+  function gyCard(cid, idx, who, opts = {}) {
+    const c = cardDef(cid);
+    if (!c || c.fx !== 'przeklety') return C.cardEl(cid, opts);
+    const rev = ((who === seat ? V.me.gyRev : V.opp.gyRev) || [])[idx] || 0;
+    const atk = c.atk + rev + 1, hp = c.hp + rev + 1;
+    const node = C.cardEl(cid, { ...opts, atk, hp });
+    node.classList.add('rev-buffed');
+    node.title = `${c.name}\nWskrzeszany ${rev}×. Po wskrzeszeniu wróci jako ${atk}/${hp}.`;
+    node.append(E('div', { class: 'rev-badge', text: `↻ ${rev}×` }));
+    return node;
+  }
   function showGy(who) {
     const cards = who === seat ? V.me.gy : V.opp.gy;
     const list = E('div', { class: 'list' });
     cards.forEach((cid, idx) => {
       const canRevive = who === seat && cid === 'c_karma' && !build && myTurn();
-      list.append(E('div', { style: 'display:flex;flex-direction:column;gap:6px' }, C.cardEl(cid, { small: true }),
+      list.append(E('div', { style: 'display:flex;flex-direction:column;gap:6px' }, gyCard(cid, idx, who, { small: true }),
         canRevive ? E('button', { text: 'Wskrześ (2 punkty many)', onclick: () => startGyRevive(idx) }) : null));
     });
     C.openModal(E('div', {},
@@ -1413,6 +1438,18 @@
   }
 
   // ---------- API dla app.js ----------
+  // Prawy przycisk myszy na ekranie gry: anuluje wybraną kartę, przeciąganie albo zaznaczenie jednostek.
+  function onContextMenu(e) {
+    const scr = document.getElementById('screen-game');
+    if (!C || !scr || scr.classList.contains('hidden')) return;
+    if (!scr.contains(e.target) && !e.target.closest('.modal, #modal')) return;
+    if (!build && !sel && !drag) return;
+    e.preventDefault();
+    if (drag) onDragCancel();
+    if (build) { if (C.closeModal) C.closeModal(); cancelBuild(); }
+    else { sel = null; render(); }
+  }
+  document.addEventListener('contextmenu', onContextMenu);
   window.Board = {
     start(ctx) {
       C = ctx;

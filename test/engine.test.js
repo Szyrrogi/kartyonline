@@ -225,7 +225,6 @@ test('group attack needs at least 2 units and an enemy target', () => {
   assert.equal(applyAction(st, 0, { type: 'group', uids: [a1.uid, a1.uid], target: enemy.uid }).ok, false);
 });
 
-
 test('unit reaching the enemy edge row wins at once; wall at 0 does not end the game', () => {
   let st = started();
   const u = put(st, 'n_furiat', 1, 1);
@@ -289,18 +288,19 @@ test('Wilk: +1 attack per other own wolf, enemy wolves do not count', () => {
   assert.equal(stats(st, w1).atk, base + 1);
 });
 
-test('Pustynny Przewodnik: +3/3 for each other own nomad in its row (not elsewhere on the field)', () => {
+test('Pustynny Przewodnik: +3/3 only when 3 Przewodnicy stand in the same row', () => {
   const st = started();
   const g = put(st, 'k_przewodnik', 0, 2);
-  const before = stats(st, g);
-  put(st, 'k_nomadzi', 0, 2);
-  assert.equal(stats(st, g).atk, before.atk + 3);
-  assert.equal(stats(st, g).hp, before.hp + 3);
-  put(st, 'k_nomadzi', 0, 4); // inny rząd – bez bonusu
-  assert.equal(stats(st, g).atk, before.atk + 3);
-  put(st, 'k_nomadzi', 0, 2);
-  assert.equal(stats(st, g).atk, before.atk + 6);
-  assert.equal(stats(st, g).hp, before.hp + 6);
+  const base = stats(st, g);
+  put(st, 'k_nomadzi', 0, 2);                 // inny Nomada nie liczy się
+  put(st, 'k_przewodnik', 0, 2);
+  assert.equal(stats(st, g).atk, base.atk, 'dwa Przewodniki – bez premii');
+  put(st, 'k_przewodnik', 0, 4);              // trzeci w innym rzędzie – bez premii
+  assert.equal(stats(st, g).atk, base.atk);
+  const third = put(st, 'k_przewodnik', 0, 2);
+  assert.equal(stats(st, g).atk, base.atk + 3, 'trzy w rzędzie: +3/3');
+  assert.equal(stats(st, g).hp, base.hp + 3);
+  assert.equal(stats(st, third).atk, base.atk + 3, 'każdy z trzech dostaje premię');
 });
 
 test('Kopista: placed copy takes attack and health of the chosen friendly unit', () => {
@@ -845,7 +845,6 @@ test('water weather: -1/-1 for units in the flooded row, Wodnik gets +1/1', () =
   assert.equal(stats(st, w).atk, DB['n_pirat'].atk + 1);
 });
 
-
 test('Przeklęty Pirat: after being revived gets a permanent +1/1', () => {
   let st = started();
   const p = st.active;
@@ -1040,36 +1039,6 @@ test('Unit with no legal target can still be played: Gryf Powietrzny without ene
   assert.equal(s2.units[archer.uid], undefined, 'łucznik zniszczony');
 });
 
-test('Taktyk doubles play effects only for units played in its own row', () => {
-  let st = started();
-  const p = st.active;
-  const home = p === 0 ? [0, 1] : [5, 4];
-  put(st, 'h_taktyk', p, home[0]);
-  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'n_pirat' }, { iid: st.nextIid++, cid: 'n_pirat' });
-  giveMana(st, p, 20);
-  const c0 = st.players[p].coins;
-  st = act(st, p, { type: 'play', h: 0, row: home[0], t: {} }).state;
-  assert.equal(st.players[p].coins - c0, 4, 'rząd Taktyka: efekt 2x');
-  const c1 = st.players[p].coins;
-  st = act(st, p, { type: 'play', h: 0, row: home[1], t: {} }).state;
-  assert.equal(st.players[p].coins - c1, 2, 'inny rząd: efekt 1x');
-});
-
-test('Mentor Zastępu buffs cost-1 units only in its own row', () => {
-  const st = started();
-  const p = st.active;
-  const home = p === 0 ? [0, 1] : [5, 4];
-  put(st, 'c_buff', p, home[0]);
-  const same = put(st, 'n_imp', p, home[0]);
-  const other = put(st, 'n_imp', p, home[1]);
-  const v = view(st, p);
-  const find = (uid) => v.rows.flatMap(r => r.units).find(u => u.uid === uid);
-  assert.equal(find(same.uid).atk, 3);
-  assert.equal(find(same.uid).hp, 2);
-  assert.equal(find(other.uid).atk, 2, 'inny rząd bez premii');
-  assert.equal(find(other.uid).hp, 1);
-});
-
 test('Mag Życia gives base 4 HP only in its own row and the row ahead of it', () => {
   const st = started();
   const p = st.active;
@@ -1101,8 +1070,8 @@ test('Taktyk: Archanioł revives twice when given a second graveyard pick (gy2)'
   assert.deepEqual(st.players[p].gy.map(i => i.cid), ['h_chlop']);
 });
 
-test('Rozbijacz Szyków: 3 damage normally, 4 with Przeładowanie', () => {
-  for (const [reload, dmg] of [[false, 3], [true, 4]]) {
+test('Rozbijacz Szyków: 2 damage normally, 4 with Przeładowanie', () => {
+  for (const [reload, dmg] of [[false, 2], [true, 4]]) {
     let st = started();
     const p = st.active;
     const r0 = p === 0 ? 2 : 3;                 // Rozbijacz na skraju swojej połowy, wróg w rzędzie przed nim
@@ -1114,4 +1083,111 @@ test('Rozbijacz Szyków: 3 damage normally, 4 with Przeładowanie', () => {
     st = act(st, p, { type: 'ability', uid: cz.uid, t: {} }).state;
     assert.equal(st.units[foe.uid].dmg, dmg, reload ? 'z Przeładowaniem' : 'bez Przeładowania');
   }
+});
+
+test('Taktyk doubles play effects in its own row and the row ahead, not behind', () => {
+  let st = started();
+  const p = st.active;
+  const f = p === 0 ? 1 : -1;
+  const tr = p === 0 ? 1 : 4;                       // Taktyk w środku swojej połowy
+  put(st, 'h_taktyk', p, tr);
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'n_pirat' }, { iid: st.nextIid++, cid: 'n_pirat' }, { iid: st.nextIid++, cid: 'n_pirat' });
+  giveMana(st, p, 20);
+  const gain = (row) => { const c0 = st.players[p].coins; st = act(st, p, { type: 'play', h: 0, row, t: {} }).state; return st.players[p].coins - c0; };
+  assert.equal(gain(tr), 4, 'rząd Taktyka: 2x');
+  assert.equal(gain(tr + f), 4, 'rząd przed Taktykiem: 2x');
+  assert.equal(gain(tr - f), 2, 'rząd za Taktykiem: 1x');
+});
+
+test('Mentor Zastępu buffs cost-1 units in its own row and the row ahead, not behind', () => {
+  const st = started();
+  const p = st.active;
+  const f = p === 0 ? 1 : -1;
+  const mr = p === 0 ? 1 : 4;
+  put(st, 'c_buff', p, mr);
+  const same = put(st, 'n_imp', p, mr);
+  const ahead = put(st, 'n_imp', p, mr + f);
+  const behind = put(st, 'n_imp', p, mr - f);
+  const v = view(st, p);
+  const u = (uid) => v.rows.flatMap(r => r.units).find(x => x.uid === uid);
+  assert.equal(u(same.uid).atk, 3);
+  assert.equal(u(ahead.uid).atk, 3, 'rząd przed Mentorem');
+  assert.equal(u(ahead.uid).hp, 2);
+  assert.equal(u(behind.uid).atk, 2, 'rząd za Mentorem bez premii');
+});
+
+test('view exposes graveyard revive counts (Przeklęty Pirat)', () => {
+  const st = started();
+  const p = st.active;
+  st.players[p].gy = [{ iid: st.nextIid++, cid: 'h_chlop' }, { iid: st.nextIid++, cid: 'n_przeklety_pirat', revives: 2 }];
+  assert.deepEqual(view(st, p).me.gyRev, [0, 2]);
+  assert.deepEqual(view(st, 1 - p).opp.gyRev, [0, 2]);
+});
+
+test('Ruchliwość: safe on the turn it is played, then must move every own turn or die', () => {
+  let st = started();
+  const p = st.active;
+  const home = p === 0 ? 1 : 4, f = p === 0 ? 1 : -1;
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'k_nomadzi' });
+  giveMana(st, p, 20);
+  st = act(st, p, { type: 'play', h: 0, row: home, t: {} }).state;
+  const uid = Object.values(st.units).find(u => u.cid === 'k_nomadzi').uid;
+  st = act(st, p, { type: 'end' }).state;
+  assert.ok(st.units[uid], 'tura wystawienia: przeżywa bez ruchu');
+  st = act(st, 1 - p, { type: 'end' }).state;
+  st = act(st, p, { type: 'move', uid, row: home - f }).state;
+  st = act(st, p, { type: 'end' }).state;
+  assert.ok(st.units[uid], 'ruszyła się: przeżywa');
+  st = act(st, 1 - p, { type: 'end' }).state;
+  st = act(st, p, { type: 'end' }).state;
+  assert.equal(st.units[uid], undefined, 'kolejna tura bez ruchu: ginie');
+});
+
+test('Evolved units cannot move or attack this turn (Ewolucja spell and Kameleon)', () => {
+  let st = started();
+  const p = st.active;
+  const home = p === 0 ? 1 : 4, f = p === 0 ? 1 : -1;
+  const a = put(st, 'h_chlop', p, home);
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_w3' });
+  giveMana(st, p, 20);
+  st = act(st, p, { type: 'play', h: 0, t: { uid: a.uid } }).state;
+  const r = applyAction(st, p, { type: 'move', uid: a.uid, row: home + f });
+  assert.equal(r.ok, false, 'po Ewolucji nie może się ruszyć');
+  // Kameleon: jednostka w jego rzędzie po ewolucji też nie działa
+  let s2 = started();
+  const q = s2.active, h2 = q === 0 ? 1 : 4, f2 = q === 0 ? 1 : -1;
+  const b = put(s2, 'h_chlop', q, h2);
+  s2.players[q].hand.unshift({ iid: s2.nextIid++, cid: 'k_kameleon' });
+  giveMana(s2, q, 20);
+  s2 = act(s2, q, { type: 'play', h: 0, row: h2, t: {} }).state;
+  assert.notEqual(s2.units[b.uid].cid, 'h_chlop', 'ewoluowała');
+  assert.equal(applyAction(s2, q, { type: 'move', uid: b.uid, row: h2 + f2 }).ok, false);
+});
+
+test('Taktyk: second activation is labelled in events; checked when the unit is played', () => {
+  let st = started();
+  const p = st.active;
+  const home = p === 0 ? 1 : 4;
+  put(st, 'h_taktyk', p, home);
+  put(st, 'h_chlop', p, home);
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'k_kameleon' });
+  giveMana(st, p, 20);
+  const r = act(st, p, { type: 'play', h: 0, row: home, t: {} });
+  const fx = r.events.filter(e => e.k === 'fx' && e.cid === 'k_kameleon');
+  assert.equal(fx.length, 2, 'dwie aktywacje (Taktyk był w rzędzie przy wystawieniu)');
+  assert.deepEqual(fx.map(e => e.taktyk), [false, true]);
+});
+
+test('Saper mills exactly 1 card and reports it as an event', () => {
+  let st = started();
+  const p = st.active;
+  const home = p === 0 ? 1 : 4;
+  const deck0 = st.players[1 - p].deck.length;
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'h_saper' });
+  giveMana(st, p, 20);
+  const r = act(st, p, { type: 'play', h: 0, row: home, t: {} });
+  assert.equal(r.state.players[1 - p].deck.length, deck0 - 1);
+  const mill = r.events.filter(e => e.k === 'mill');
+  assert.equal(mill.length, 1);
+  assert.equal(mill[0].by, 'h_saper');
 });
