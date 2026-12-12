@@ -976,3 +976,96 @@ test('Ludź with Taktyk: revives the chosen card once, no "missing card" error, 
   assert.ok(!mine.includes('h_chlop'), 'niewybrana karta zostaje na cmentarzu');
   assert.deepEqual(st.players[p].gy.map(i => i.cid), ['h_chlop']);
 });
+
+test('Zagłada: the player hit by the 10th Zagłada loses; the 9th does not end the game', () => {
+  let st = started();
+  const p = st.active;
+  const own = p === 0 ? 0 : 5;
+  st.players[1 - p].zaglada = 8;            // 9. Zagłada: gra trwa
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'h_aniol' });
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'h_kaplan' });
+  giveMana(st, p, 20);
+  let r = act(st, p, { type: 'play', h: 0, row: own, t: {} });
+  st = r.state;
+  assert.equal(st.players[1 - p].zaglada, 9);
+  assert.equal(st.winner, null, '9. Zagłada nie kończy gry');
+  assert.ok(r.events.some(e => e.k === 'zaglada' && e.n === 9 && e.max === 10), 'zdarzenie do animacji');
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'h_kaplan' });   // anioł nadal w ręce
+  giveMana(st, p, 20);
+  st = act(st, p, { type: 'play', h: 0, row: own, t: {} }).state;
+  assert.equal(st.players[1 - p].zaglada, 10);
+  assert.equal(st.winner, p, 'trafiony 10. Zagładą przegrywa');
+  assert.equal(st.winReason, 'zaglada');
+  assert.equal(view(st, 1 - p).zaglada.me, 10, 'licznik w widoku');
+});
+
+test('Przeklęty Pirat: each revive adds a permanent +1/1 that stacks across deaths', () => {
+  let st = started();
+  const p = st.active;
+  const own = p === 0 ? 0 : 5;
+  st.players[p].gy = [{ iid: st.nextIid++, cid: 'n_przeklety_pirat' }];
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'c_nekromanta' }, { iid: st.nextIid++, cid: 'c_nekromanta' }, { iid: st.nextIid++, cid: 'h_chlop' });
+  giveMana(st, p, 30);
+  const pir = (s) => view(s, p).rows.flatMap(r => r.units).find(u => u.cid === 'n_przeklety_pirat');
+  st = act(st, p, { type: 'play', h: 0, row: own, t: { gy: 0, row: own } }).state;
+  assert.equal(pir(st).atk, 3); assert.equal(pir(st).hp, 3);
+  Object.values(st.units).find(u => u.cid === 'n_przeklety_pirat').dmg = 99;
+  st = act(st, p, { type: 'play', h: st.players[p].hand.findIndex(i => i.cid === 'h_chlop'), row: own, t: {} }).state;
+  assert.equal(pir(st), undefined, 'zginął');
+  const k = st.players[p].gy.findIndex(i => i.cid === 'n_przeklety_pirat');
+  st = act(st, p, { type: 'play', h: st.players[p].hand.findIndex(i => i.cid === 'c_nekromanta'), row: own, t: { gy: k, row: own } }).state;
+  assert.equal(pir(st).atk, 4, 'drugie wskrzeszenie: 4/4');
+  assert.equal(pir(st).hp, 4);
+});
+
+test('Unit with no legal target can still be played: Gryf Powietrzny without enemy ranged units, Medyk with empty graveyard', () => {
+  let st = started();
+  const p = st.active;
+  const own = p === 0 ? 0 : 5;
+  st.players[p].gy = [];
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'h_gryf_powietrzny' }, { iid: st.nextIid++, cid: 'h_medyk' });
+  giveMana(st, p, 30);
+  st = act(st, p, { type: 'play', h: 0, row: own, t: {} }).state;
+  st = act(st, p, { type: 'play', h: 0, row: own, t: {} }).state;
+  const mine = Object.values(st.units).filter(u => u.owner === p).map(u => u.cid);
+  assert.ok(mine.includes('h_gryf_powietrzny'));
+  assert.ok(mine.includes('h_medyk'));
+  // z wrogim łucznikiem cel jest obowiązkowy i zostaje zniszczony
+  let s2 = started();
+  const q = s2.active, own2 = q === 0 ? 0 : 5, opp2 = q === 0 ? 5 : 0;
+  const archer = put(s2, 'h_lucznik', 1 - q, opp2);
+  s2.players[q].hand.unshift({ iid: s2.nextIid++, cid: 'h_gryf_powietrzny' });
+  giveMana(s2, q, 30);
+  s2 = act(s2, q, { type: 'play', h: 0, row: own2, t: { uid: archer.uid } }).state;
+  assert.equal(s2.units[archer.uid], undefined, 'łucznik zniszczony');
+});
+
+test('Taktyk doubles play effects only for units played in its own row', () => {
+  let st = started();
+  const p = st.active;
+  const home = p === 0 ? [0, 1] : [5, 4];
+  put(st, 'h_taktyk', p, home[0]);
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'n_pirat' }, { iid: st.nextIid++, cid: 'n_pirat' });
+  giveMana(st, p, 20);
+  const c0 = st.players[p].coins;
+  st = act(st, p, { type: 'play', h: 0, row: home[0], t: {} }).state;
+  assert.equal(st.players[p].coins - c0, 4, 'rząd Taktyka: efekt 2x');
+  const c1 = st.players[p].coins;
+  st = act(st, p, { type: 'play', h: 0, row: home[1], t: {} }).state;
+  assert.equal(st.players[p].coins - c1, 2, 'inny rząd: efekt 1x');
+});
+
+test('Mentor Zastępu buffs cost-1 units only in its own row', () => {
+  const st = started();
+  const p = st.active;
+  const home = p === 0 ? [0, 1] : [5, 4];
+  put(st, 'c_buff', p, home[0]);
+  const same = put(st, 'n_imp', p, home[0]);
+  const other = put(st, 'n_imp', p, home[1]);
+  const v = view(st, p);
+  const find = (uid) => v.rows.flatMap(r => r.units).find(u => u.uid === uid);
+  assert.equal(find(same.uid).atk, 3);
+  assert.equal(find(same.uid).hp, 2);
+  assert.equal(find(other.uid).atk, 2, 'inny rząd bez premii');
+  assert.equal(find(other.uid).hp, 1);
+});

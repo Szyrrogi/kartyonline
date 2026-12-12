@@ -191,9 +191,15 @@
     else if (s.type === 'gy') {
       if (!gyCandidates(s).length) {
         if (s.multi || s.optional) return completeStep();
+        if (build.isUnit) { C.toast('Brak kart na cmentarzu – efekt położenia przepada'); return completeStep(); }
         C.toast('Brak kart na cmentarzu do wyboru'); build = null; return render();
       }
       openGyPicker(s);
+    } else if (s.type === 'unit' && !V.rows.some(r => r.units.some(u => unitCandidate(s, u)))) {
+      // Brak celu na planszy: jednostka i tak wchodzi (efekt przepada); zaklęcia bez celu nie zagrywamy.
+      if (s.optional) return completeStep();
+      if (build.isUnit) { C.toast('Brak celu – efekt położenia przepada'); return completeStep(); }
+      return cancelBuild('Brak celu dla tej karty');
     } else if (s.type === 'hand') {
       if (!handCandidates().length) return completeStep();
       openHandPicker(s);
@@ -501,7 +507,7 @@
     const refs = (C.DB[cid] && C.DB[cid].refs) || [];
     const refBox = refs.length ? E('div', { class: 'preview-refs' },
       E('div', { class: 'preview-refs-h', text: 'Dotyczy karty:' }),
-      ...refs.map(rid => C.cardEl(rid, { small: true }))) : null;
+      ...refs.map(rid => E('div', { class: 'preview-ref' }, C.cardEl(rid, { small: true }), E('div', { class: 'preview-ref-text', text: String((C.DB[rid] && C.DB[rid].text) || '').replace(/\*\*/g, '') })))) : null;
     p.append(E('div', { class: 'preview-wrap' }, card, C.keywordPanel(C.DB[cid] ? C.DB[cid].text : ''), refBox));
     const u = uid != null ? unitById(uid) : null;
     if (u) p.append(E('div', { class: 'preview-now', text: `Teraz: ⚔${u.atk}  ♥${u.cur}/${u.hp}` }));
@@ -557,6 +563,7 @@
         E('span', { class: 'htag', title: 'Karty w ręce przeciwnika', text: `🂠 ${o.hand}` }),
         E('span', { class: 'htag', title: 'Talia przeciwnika', text: `talia ${o.deck}` }),
         gyTag('Cmentarz przeciwnika', o.gy, 1 - seat),
+        zagTag(V.zaglada && V.zaglada.opp, 'Zagłady na przeciwniku'),
         E('span', { class: 'htag gold', title: 'Monety przeciwnika', text: `🪙 ${o.coins}` }),
         E('span', { class: 'htag mana-o', text: `◆ ${o.mana}/${o.maxMana}` })),
       E('div', { class: 'gtop-r' },
@@ -587,7 +594,17 @@
 
   // Historia walki ikonami (jak w karciankach): najnowsze na dole, bez przewijania.
   const historyItems = [];
-  const HIST_ICON = { fx: ['✦', 'fx'], play: ['🃏', 'play'], spell: ['✨', 'spell'], move: ['➤', 'move'], dmg: ['💥', 'dmg'], die: ['💀', 'die'], capture: ['🚩', 'capture'], wall: ['🧱', 'wall'], summon: ['⬆', 'summon'], bounce: ['↩', 'bounce'], shield: ['🛡', 'shield'] };
+  // Tekst końca gry zależny od powodu (dotarcie do muru, 10. Zagłada, poddanie).
+  function endText() {
+    const win = V.winner === seat;
+    const R = {
+      zaglada: win ? 'Wygrałeś! Wroga pochłonęła 10. Zagłada.' : 'Przegrałeś. Pochłonęła Cię 10. Zagłada.',
+      surrender: win ? 'Wygrałeś! Przeciwnik się poddał.' : 'Przegrałeś – poddanie.',
+      edge: win ? 'Wygrałeś! Twoja jednostka dotarła do muru wroga.' : 'Przegrałeś. Wróg dotarł do Twojego muru.',
+    };
+    return R[V.winReason] || (win ? 'Wygrałeś!' : 'Przegrałeś.');
+  }
+  const HIST_ICON = { zaglada: ['🌑', 'zaglada'], fx: ['✦', 'fx'], play: ['🃏', 'play'], spell: ['✨', 'spell'], move: ['➤', 'move'], dmg: ['💥', 'dmg'], die: ['💀', 'die'], capture: ['🚩', 'capture'], wall: ['🧱', 'wall'], summon: ['⬆', 'summon'], bounce: ['↩', 'bounce'], shield: ['🛡', 'shield'] };
   function histEntries(events, nameOf, cidOf) {
     const out = [];
     for (const ev of events || []) {
@@ -606,6 +623,7 @@
       else if (ev.k === 'wall') text = `${ev.seat === seat ? 'Twój' : 'Wrogi'} mur −${ev.n}`;
       else if (ev.k === 'shield') text = `${nameOf(ev.uid)} – osłona`;
       else if (ev.k === 'fx') text = `${who}: efekt ${cardName(ev.cid)}`;
+      else if (ev.k === 'zaglada') text = `Zagłada ${ev.n}/${ev.max} na ${ev.seat === seat ? 'Ciebie' : 'wroga'}`;
       const cids = ev.cid ? [ev.cid] : (ev.uid != null && cidOf && cidOf(ev.uid) ? [cidOf(ev.uid)] : []);
       out.push({ icon: meta[0], cls: meta[1], text, cids, who: ev.seat === seat ? 'me' : 'opp' });
     }
@@ -801,7 +819,7 @@
     }
     if (V.phase === 'over') {
       bot.append(E('div', { class: 'gbar' },
-        E('div', { class: 'action-bar' }, E('span', { class: 'status', text: V.winner === seat ? 'Wygrałeś! Mur wroga padł.' : 'Przegrałeś. Twój mur runął.' }),
+        E('div', { class: 'action-bar' }, E('span', { class: 'status', text: endText() }),
           E('button', { class: 'btn gold big', text: 'Wróć do menu', onclick: () => C.back() }))));
       return;
     }
@@ -851,6 +869,7 @@
         E('div', { class: 'bubble-host', id: 'bubble-me' }),
         E('span', { class: 'me-name', text: me().name }),
         E('span', { class: 'htag gold', title: 'Twój mur', text: `🧱 ${me().wall}` }),
+        zagTag(V.zaglada && V.zaglada.me, 'Zagłady na Tobie'),
         E('span', { class: 'htag gold coins-pill', title: 'Monety potyczki (osobna waluta, nie mana)', text: `🪙 ${me().coins}` }),
         E('span', { class: 'htag', title: 'Talia', text: `talia ${me().deck}` }),
         gyTag('Twój cmentarz', me().gy, seat),
@@ -1214,6 +1233,20 @@
         if (e.k === 'dmg' && e.uid != null && !at.has(e.uid)) at.set(e.uid, SPELL_FLIGHT);
       }
     });
+    // Zagłada: każda kolejna startuje po poprzedniej; jej obrażenia spadają w szczycie mroku.
+    const zagAt = new Map();
+    let zIdx = 0;
+    (events || []).forEach((ev, i) => {
+      if (ev.k !== 'zaglada') return;
+      const start = zIdx++ * 1100;
+      zagAt.set(ev, start);
+      let h = 0;
+      for (let j = i + 1; j < events.length && events[j].k !== 'zaglada' && events[j].k !== 'spell'; j++) {
+        const e = events[j];
+        if (e.k === 'dmg' && e.uid != null) at.set(e.uid, Math.max(at.get(e.uid) || 0, start + 520 + (h++) * 110));
+      }
+    });
+    for (const [ev, start] of zagAt) setTimeout(() => zagladaFx(ev), start);
     let drawIdx = 0;
     const deckRect = (seatOf) => { const d = document.querySelector('.deck-pile.' + (seatOf === seat ? 'me' : 'opp')); return d ? d.getBoundingClientRect() : null; };
     const handRect = (seatOf) => { const el = seatOf === seat ? document.querySelector('#game-bottom .hand') : document.querySelector('#game-top'); return el ? el.getBoundingClientRect() : null; };
@@ -1289,6 +1322,30 @@
     const el = E('span', { class: 'htag gold gy-pill', title, style: 'cursor:pointer', 'data-cids': pile.join(','), text: `☠ ${pile.length}`, onclick: () => showGy(who) });
     bindPreview(el);
     return el;
+  }
+  // Licznik Zagład (10. Zagłada = przegrana); widoczny dopiero po pierwszej.
+  function zagTag(n, title) {
+    if (!n) return null;
+    const max = (V.zaglada && V.zaglada.max) || 10;
+    return E('span', { class: 'htag zag-pill' + (n >= max - 2 ? ' danger' : ''), title: `${title} (przy ${max}. – przegrana)`, text: `🌑 ${n}/${max}` });
+  }
+  // Zagłada: mrok zalewa planszę, dym ściąga do środka, pulsuje numer Zagłady.
+  function zagladaFx(ev) {
+    const fx = E('div', { class: 'zaglada-fx' + (ev.seat === seat ? ' on-me' : ' on-opp') });
+    fx.append(E('div', { class: 'zg-dark' }), E('div', { class: 'zg-ring' }), E('div', { class: 'zg-ring r2' }));
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + Math.random() * 0.4;
+      const d = 380 + Math.random() * 260;
+      const w = E('span', { class: 'zg-wisp' });
+      w.style.setProperty('--dx', (Math.cos(a) * d).toFixed(0) + 'px');
+      w.style.setProperty('--dy', (Math.sin(a) * d * 0.6).toFixed(0) + 'px');
+      w.style.animationDelay = (Math.random() * 0.25).toFixed(2) + 's';
+      fx.append(w);
+    }
+    fx.append(E('div', { class: 'zg-core' }, E('div', { class: 'zg-num', text: String(ev.n) }), E('div', { class: 'zg-txt', text: `Zagłada ${ev.n}/${ev.max}` })));
+    document.body.append(fx);
+    if (window.Anim && window.Anim.shake) setTimeout(() => window.Anim.shake(Math.min(14, 4 + ev.n)), 450);
+    setTimeout(() => fx.remove(), 1800);
   }
   function showTurnWarn() {
     const host = document.getElementById('screen-game');

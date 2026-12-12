@@ -116,6 +116,8 @@
     'Wodnik': 'Gdy jej rząd jest zalany sztormem (efekt wody), ta jednostka dostaje +1/1 zamiast -1/-1.',
   };
   // Panel z prostokątami: każde słowo kluczowe z opisu karty z wyjaśnieniem.
+  // Zagłada działa na przeciwnika i rośnie z każdym rzuceniem; 10. kończy grę.
+  const ZAGLADA_INFO = 'Każda kolejna Zagłada na przeciwnika jest silniejsza: N-ta Zagłada zadaje N razy po N punktów obrażeń losowym jednostkom wroga (gdy ich brak – w mur). Gracz trafiony 10. Zagładą przegrywa grę.';
   function keywordPanel(text) {
     const found = [...new Set(String(text || '').match(KW_RE) || [])];
     const box = el('div', { class: 'kw-panel' });
@@ -126,6 +128,7 @@
       seen.add(k);
       box.append(el('div', { class: 'kw-box' }, el('b', { text: k }), el('span', { text: KW_INFO[k] })));
     }
+    if (/zagład/i.test(String(text || ''))) box.append(el('div', { class: 'kw-box' }, el('b', { text: 'Zagłada' }), el('span', { text: ZAGLADA_INFO })));
     if (!box.childElementCount) box.style.display = 'none'; // brak słów kluczowych – bez pustej kolumny
     return box;
   }

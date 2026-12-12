@@ -122,7 +122,8 @@ function summonAt(st, seat, inst, row, ev, strict = false) {
   else { for (let i = 0; i < ROWS; i++) if (ok(i)) { r = i; break; } }
   if (r == null) return null;
   const u = mkUnit(st, inst, seat, r);
-  if (inst.fromGy && DB[inst.cid].fx === 'przeklety') { u.permA += 1; u.permH += 1; } // Przeklęty Pirat: po wskrzeszeniu +1/1 na stałe
+  // Przeklęty Pirat: każde wskrzeszenie dokłada na stałe +1/1 (licznik wędruje z kartą przez cmentarz).
+  if (inst.fromGy && DB[inst.cid].fx === 'przeklety') { const n = (inst.revives || 0) + 1; u.revives = n; u.permA += n; u.permH += n; }
   if (ev) ev.push({ k: 'summon', uid: u.uid, cid: u.cid, seat });
   return u;
 }
@@ -261,7 +262,7 @@ function stats(st, u) {
   for (const x of all) {
     if (x.uid === u.uid || x.owner !== seat) continue;
     const cx = eff(x);
-    if (cx.fx === 'buff' && c.cost <= 1) { bonA += 1; bonH += 1; }
+    if (cx.fx === 'buff' && c.cost <= 1 && x.row === row) { bonA += 1; bonH += 1; } // Mentor Zastępu: tylko w swoim rzędzie
     if (cx.fx === 'suport' && x.row === row) bonH += st.players[seat].reload ? 2 : 1; // Przeładowanie: +2 zamiast +1
   }
 
@@ -287,8 +288,9 @@ function costOf(st, seat, cid) {
   return Math.max(0, cost);
 }
 
-function taktykOn(st, seat) {
-  return allUnits(st).some(x => x.owner === seat && DB[x.cid].fx === 'taktyk');
+// Taktyk działa tylko na jednostki wystawione w jego rzędzie.
+function taktykOn(st, seat, row) {
+  return allUnits(st).some(x => x.owner === seat && x.row === row && DB[x.cid].fx === 'taktyk');
 }
 
 // ---------- zadawanie punktów obrażeń ----------
@@ -340,6 +342,7 @@ function removeDeadOnce(st, ev, dead) {
     const owner = st.players[u.owner];
     deleteUnit(st, u);
     const inst = { iid: u.iid, cid: u.cid };
+    if (u.revives) inst.revives = u.revives; // Przeklęty Pirat pamięta, ile razy wstał
     if (!(def.tags || []).includes('Token') && def.fx !== 'feniks') owner.gy.push(inst); // żetony i Feniks nie trafiają na cmentarz
     if (ev) ev.push({ k: 'die', uid: u.uid, cid: u.cid, seat: u.owner });
     log(st, `Ginie: ${def.name}`);
@@ -398,6 +401,7 @@ function checkWin(st) {
     if (isTower(u)) continue;
     if (u.row === wallEdgeRow(1 - u.owner)) {
       st.winner = u.owner;
+      st.winReason = 'edge';
       st.phase = 'over';
       log(st, `${DB[u.cid].name} dociera do muru ${st.players[1 - u.owner].name} – koniec gry`);
       return;
@@ -568,8 +572,17 @@ function play(st, seat, a, ev) {
     if (ev) ev.push({ k: 'play', uid: u.uid, cid: u.cid, seat });
     log(st, `${p.name} zagrywa ${def.name}`);
     if (def.trig === 'play' && def.fx) {
-      runFx(st, seat, def.fx, { t, uid: u.uid }, ev);
-      if (taktykOn(st, seat)) {
+      // Jednostkę zawsze można wystawić: gdy efekt położenia nie ma celu (np. brak wrogów z dystansem,
+      // pusty cmentarz), efekt przepada, a jednostka zostaje na planszy.
+      const noTarget = t.uid == null && !(t.uids && t.uids.length) && t.gy == null && !(t.gys && t.gys.length);
+      const snap = noTarget ? structuredClone(st) : null;
+      try { runFx(st, seat, def.fx, { t, uid: u.uid }, ev); }
+      catch (e) {
+        if (!(e instanceof GameError) || !noTarget) throw e;
+        Object.assign(st, snap);
+        log(st, `Efekt położenia ${def.name} nie został aktywowany (brak celu)`);
+      }
+      if (taktykOn(st, seat, u.row)) {
         // Taktyk: druga aktywacja. Wybór z cmentarza został już zużyty przez pierwszą (ten sam indeks
         // wskazywałby inną kartę albo nic), więc druga go nie dostaje; jej błąd nie cofa zagrania.
         const t2 = { ...t }; delete t2.gy; delete t2.gys;
@@ -639,7 +652,7 @@ function elemArrive(st, seat, u, x, ev) {
     if (ok.length) {
       const pick = ok[Math.floor(rand(st) * ok.length)];
       p.gy.splice(pick.k, 1);
-      summonAt(st, seat, { iid: pick.inst.iid, cid: pick.inst.cid, fromGy: true }, u.row, ev, false);
+      summonAt(st, seat, { ...pick.inst, fromGy: true }, u.row, ev, false);
     }
     return;
   }
@@ -669,11 +682,22 @@ function spellPower(st, seat) {
     + 2 * all.filter(u => DB[u.cid].fx === 'drzewoWiedzy').length;
 }
 // Zagłada (Kapłan): poziom rośnie przy każdym rzuceniu; k ciosów po k punktów obrażeń w losowe jednostki wroga.
+// Gracz trafiony 10. Zagładą przegrywa grę.
+const ZAGLADA_LOSE = 10;
 function zaglada(st, seat, ev) {
+  if (st.winner != null) return;
   const o = st.players[1 - seat];
   o.zaglada = (o.zaglada || 0) + 1;
   const k = o.zaglada;
-  log(st, `Zagłada ${k} na ${o.name}`);
+  log(st, `Zagłada ${k}/${ZAGLADA_LOSE} na ${o.name}`);
+  if (ev) ev.push({ k: 'zaglada', seat: 1 - seat, n: k, max: ZAGLADA_LOSE });
+  if (k >= ZAGLADA_LOSE) {
+    st.winner = seat;
+    st.winReason = 'zaglada';
+    st.phase = 'over';
+    log(st, `${o.name} pochłania ${ZAGLADA_LOSE}. Zagłada – koniec gry`);
+    return;
+  }
   for (let i = 0; i < k; i++) {
     const foes = allUnits(st).filter(v => v.owner === 1 - seat && !isTower(v));
     if (foes.length) dealDamage(st, foes[Math.floor(rand(st) * foes.length)].uid, k, {}, ev);
@@ -1213,6 +1237,7 @@ function power(st, seat) {
 
 function surrender(st, seat) {
   st.winner = 1 - seat;
+  st.winReason = 'surrender';
   st.phase = 'over';
   log(st, `${st.players[seat].name} poddaje się`);
 }
@@ -1289,6 +1314,8 @@ function view(st, seat) {
     active: st.active,
     turnNo: st.turnNo,
     winner: st.winner,
+    winReason: st.winReason || null,
+    zaglada: { me: me.zaglada || 0, opp: op.zaglada || 0, max: ZAGLADA_LOSE },
     pending: st.pending ? {
       kind: st.pending.kind, row: st.pending.row, dmg: st.pending.dmg,
       defenders: st.pending.defenders, target: st.pending.target, info: st.pending.info || [], total: st.pending.total, mine: st.pending.seat === seat,
