@@ -141,7 +141,8 @@
   function gyCandidates(step) {
     return me().gy
       .map((cid, idx) => ({ cid, idx }))
-      .filter(x => C.DB[x.cid].type === 'unit' && (step.cost == null || C.DB[x.cid].cost <= step.cost));
+      .filter(x => C.DB[x.cid].type === 'unit' && (step.cost == null || C.DB[x.cid].cost <= step.cost))
+      .filter(x => !(step.slot === 'gy2' && x.idx === build.t.gy)); // drugi wybór (Taktyk) bez karty z pierwszego
   }
   function handCandidates() {
     const out = [];
@@ -233,7 +234,7 @@
             else if (picks.length < s.max) picks.push(x.idx);
             draw();
           } else {
-            build.t.gy = x.idx;
+            build.t[s.slot || 'gy'] = x.idx;
             C.closeModal();
             completeStep();
           }
@@ -242,7 +243,7 @@
     };
     draw();
     C.openModal(E('div', {},
-      E('h3', { text: s.multi ? `Wybierz karty z cmentarza (max ${s.max})` : 'Wybierz kartę z cmentarza' }),
+      E('h3', { text: s.label || (s.multi ? `Wybierz karty z cmentarza (max ${s.max})` : 'Wybierz kartę z cmentarza') }),
       list,
       s.multi ? E('div', { class: 'row' }, E('button', { class: 'primary', text: `Gotowe (${picks.length})`, onclick: () => {
         build.t.gys = picks.slice();
@@ -282,7 +283,18 @@
     const s = cur();
     if (!s || s.type !== 'row' || !rowCandidate(s, r)) return false;
     build.t.row = r;
-    if (build.isUnit && s.own) { build.row = r; build.pos = pos; } // tylko krok wystawienia; kolejne kroki rzędu (np. sztorm) to cel efektu
+    if (build.isUnit && s.own) {
+      build.row = r; build.pos = pos; // tylko krok wystawienia; kolejne kroki rzędu (np. sztorm) to cel efektu
+      // Taktyk w tym rzędzie: efekt położenia działa dwa razy, więc pojedynczy wybór z cmentarza robimy drugi raz.
+      const taktyk = rowOf(r).units.some(u => u.owner === seat && cardDef(u.cid).fx === 'taktyk');
+      if (taktyk && !build.taktykDone) {
+        build.taktykDone = true;
+        for (let k = build.i + 1; k < build.steps.length; k++) {
+          const st2 = build.steps[k];
+          if (st2.type === 'gy' && !st2.multi && !st2.slot) { build.steps.splice(k + 1, 0, { ...st2, slot: 'gy2', optional: true, label: 'Taktyk: wybierz drugą kartę do wskrzeszenia' }); break; }
+        }
+      }
+    }
     completeStep();
     return true;
   }
@@ -531,6 +543,7 @@
   function render() {
     if (!V) return;
     hidePreview();
+    hideHistPrev();
     renderTop();
     renderBoard();
     renderDecks();
@@ -662,10 +675,18 @@
   }
   // Podgląd kart z historii: unosi się obok wpisu po najechaniu.
   let histPrevEl = null;
+  let histPrevWatch = null;
+  // Usuwa każdy podgląd z historii/cmentarza (także osierocony, gdy wpis zniknął spod kursora przy przerysowaniu).
+  function hideHistPrev() {
+    if (histPrevWatch) { clearInterval(histPrevWatch); histPrevWatch = null; }
+    document.querySelectorAll('.hist-prev').forEach(n => n.remove());
+    histPrevEl = null;
+  }
   function bindPreview(el) {
     el.addEventListener('mouseenter', () => {
       const cids = el.dataset.cids ? el.dataset.cids.split(',').filter(Boolean) : [];
       if (!cids.length) return;
+      hideHistPrev();
       // Jedna karta (wpis historii): pełny rozmiar z opisem i słowami kluczowymi. Kilka (cmentarz): małe karty.
       const one = cids.length === 1;
       histPrevEl = one
@@ -677,8 +698,10 @@
       histPrevEl.style.top = Math.max(8, Math.min(window.innerHeight - pr.height - 8, r.top - 40)) + 'px';
       const left = r.left - pr.width - 12;
       histPrevEl.style.left = (left >= 8 ? left : Math.min(window.innerWidth - pr.width - 8, r.right + 12)) + 'px';
+      // Wpis przerysowany albo ekran zmieniony – przeglądarka nie wyśle wtedy mouseleave, więc pilnujemy sami.
+      histPrevWatch = setInterval(() => { if (!el.isConnected || !el.matches(':hover')) hideHistPrev(); }, 250);
     });
-    el.addEventListener('mouseleave', () => { if (histPrevEl) histPrevEl.remove(); histPrevEl = null; });
+    el.addEventListener('mouseleave', hideHistPrev);
   }
   // Lot karty po łuku (wszystko w anim.js).
   function flyCard(from, to, delay, onLand) { return window.Anim.fly(from, to, { delay, onLand }); }
@@ -1233,20 +1256,28 @@
         if (e.k === 'dmg' && e.uid != null && !at.has(e.uid)) at.set(e.uid, SPELL_FLIGHT);
       }
     });
-    // Zagłada: każda kolejna startuje po poprzedniej; jej obrażenia spadają w szczycie mroku.
-    const zagAt = new Map();
-    let zIdx = 0;
+    // Zagłada: mroczny wybuch po kolei na każdym trafionym celu (jednostka albo mur); obrażenia spadają w chwili wybuchu.
+    const zagHits = [];
+    let zT = 0;
     (events || []).forEach((ev, i) => {
       if (ev.k !== 'zaglada') return;
-      const start = zIdx++ * 1100;
-      zagAt.set(ev, start);
       let h = 0;
       for (let j = i + 1; j < events.length && events[j].k !== 'zaglada' && events[j].k !== 'spell'; j++) {
         const e = events[j];
-        if (e.k === 'dmg' && e.uid != null) at.set(e.uid, Math.max(at.get(e.uid) || 0, start + 520 + (h++) * 110));
+        const tgt = e.k === 'dmg' && e.uid != null ? { uid: e.uid } : e.k === 'wall' ? { wall: e.seat } : null;
+        if (!tgt) continue;
+        const when = zT + h * 260;
+        zagHits.push({ ...tgt, when, n: ev.n, max: ev.max, first: h === 0 });
+        if (tgt.uid != null) at.set(tgt.uid, Math.max(at.get(tgt.uid) || 0, when + 330));
+        h++;
       }
+      zT += Math.max(1, h) * 260 + 300;
     });
-    for (const [ev, start] of zagAt) setTimeout(() => zagladaFx(ev), start);
+    for (const z of zagHits) setTimeout(() => {
+      const el = z.uid != null ? elOf(keyOf(z.uid)) : wallOf(z.wall);
+      const r = el ? el.getBoundingClientRect() : (z.uid != null && rects.get(z.uid));
+      if (r) zagladaBurst(r, z);
+    }, z.when);
     let drawIdx = 0;
     const deckRect = (seatOf) => { const d = document.querySelector('.deck-pile.' + (seatOf === seat ? 'me' : 'opp')); return d ? d.getBoundingClientRect() : null; };
     const handRect = (seatOf) => { const el = seatOf === seat ? document.querySelector('#game-bottom .hand') : document.querySelector('#game-top'); return el ? el.getBoundingClientRect() : null; };
@@ -1329,23 +1360,27 @@
     const max = (V.zaglada && V.zaglada.max) || 10;
     return E('span', { class: 'htag zag-pill' + (n >= max - 2 ? ' danger' : ''), title: `${title} (przy ${max}. – przegrana)`, text: `🌑 ${n}/${max}` });
   }
-  // Zagłada: mrok zalewa planszę, dym ściąga do środka, pulsuje numer Zagłady.
-  function zagladaFx(ev) {
-    const fx = E('div', { class: 'zaglada-fx' + (ev.seat === seat ? ' on-me' : ' on-opp') });
-    fx.append(E('div', { class: 'zg-dark' }), E('div', { class: 'zg-ring' }), E('div', { class: 'zg-ring r2' }));
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2 + Math.random() * 0.4;
-      const d = 380 + Math.random() * 260;
-      const w = E('span', { class: 'zg-wisp' });
+  // Zagłada: mroczny wybuch tylko na trafionym celu – ciemna kula, zasysany dym, pierścień i numer Zagłady.
+  function zagladaBurst(r, z) {
+    const size = Math.max(90, Math.min(220, Math.max(r.width, r.height) * 1.5));
+    const fx = E('div', { class: 'zg-burst' });
+    fx.style.left = (r.left + r.width / 2) + 'px';
+    fx.style.top = (r.top + r.height / 2) + 'px';
+    fx.style.setProperty('--s', size + 'px');
+    fx.style.setProperty('--k', (size / 22).toFixed(2));
+    fx.append(E('div', { class: 'zgb-dark' }), E('div', { class: 'zgb-ring' }));
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + Math.random() * 0.5;
+      const d = size * (0.7 + Math.random() * 0.4);
+      const w = E('span', { class: 'zgb-wisp' });
       w.style.setProperty('--dx', (Math.cos(a) * d).toFixed(0) + 'px');
-      w.style.setProperty('--dy', (Math.sin(a) * d * 0.6).toFixed(0) + 'px');
-      w.style.animationDelay = (Math.random() * 0.25).toFixed(2) + 's';
+      w.style.setProperty('--dy', (Math.sin(a) * d).toFixed(0) + 'px');
       fx.append(w);
     }
-    fx.append(E('div', { class: 'zg-core' }, E('div', { class: 'zg-num', text: String(ev.n) }), E('div', { class: 'zg-txt', text: `Zagłada ${ev.n}/${ev.max}` })));
+    fx.append(E('div', { class: 'zgb-num', text: String(z.n) }));
+    if (z.first) fx.append(E('div', { class: 'zgb-txt', text: `Zagłada ${z.n}/${z.max}` }));
     document.body.append(fx);
-    if (window.Anim && window.Anim.shake) setTimeout(() => window.Anim.shake(Math.min(14, 4 + ev.n)), 450);
-    setTimeout(() => fx.remove(), 1800);
+    setTimeout(() => fx.remove(), 1100);
   }
   function showTurnWarn() {
     const host = document.getElementById('screen-game');

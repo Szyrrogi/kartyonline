@@ -202,7 +202,7 @@
     "tags": [],
     "fx": "mag1hp",
     "trig": "passive",
-    "text": "Twoje jednostki, które posiadają bazowo 1 zdrowia, mają bazowo 4 zdrowia."
+    "text": "Twoje jednostki w tym rzędzie i w rzędzie przed nim, które posiadają bazowo 1 zdrowia, mają bazowo 4 zdrowia."
   },
   {
     "id": "n_sukup",
@@ -272,7 +272,7 @@
     "fx": "czart",
     "trig": "active",
     "act": true,
-    "text": "Moc specjalna: zadaj 3 punkty obrażeń wszystkim jednostkom w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 6."
+    "text": "Moc specjalna: zadaj 3 punkty obrażeń wszystkim jednostkom w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 4."
   },
   {
     "id": "n_laki",
@@ -392,7 +392,7 @@
     "tags": [],
     "fx": "mill2",
     "trig": "play",
-    "text": "Położenie: odrzuć 2 karty z wierzchu talii przeciwnika."
+    "text": "Położenie: odrzuć 1 kartę z wierzchu talii przeciwnika."
   },
   {
     "id": "h_kusznik",

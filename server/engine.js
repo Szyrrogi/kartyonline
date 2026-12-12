@@ -227,7 +227,8 @@ function stats(st, u) {
     immuneRanged: false, rycerz: false, kontratak: false, skoczek: c.fx === 'skoczek',
     lifesteal: false, tarcza: false,
   };
-  if (baseHp === 1 && all.some(x => x.owner === seat && DB[x.cid].fx === 'mag1hp')) baseHp = 4;
+  // Mag Życia: działa w swoim rzędzie i w rzędzie przed sobą (bliżej przeciwnika).
+  if (baseHp === 1 && all.some(x => x.owner === seat && DB[x.cid].fx === 'mag1hp' && (x.row === u.row || frontRow(seat, x.row) === u.row))) baseHp = 4;
 
   const count = (pred) => all.filter(x => x.uid !== u.uid && pred(x)).length;
   if ((c.tags || []).includes('Drzewo') && all.some(x => x.owner === seat && DB[x.cid].fx === 'druidGaju')) { bonA += 1; bonH += 1; }
@@ -583,9 +584,11 @@ function play(st, seat, a, ev) {
         log(st, `Efekt położenia ${def.name} nie został aktywowany (brak celu)`);
       }
       if (taktykOn(st, seat, u.row)) {
-        // Taktyk: druga aktywacja. Wybór z cmentarza został już zużyty przez pierwszą (ten sam indeks
-        // wskazywałby inną kartę albo nic), więc druga go nie dostaje; jej błąd nie cofa zagrania.
-        const t2 = { ...t }; delete t2.gy; delete t2.gys;
+        // Taktyk: druga aktywacja. Pierwszy wybór z cmentarza jest już zużyty, więc druga bierze drugi wybór (gy2);
+        // indeks liczony jest na cmentarzu sprzed pierwszej aktywacji, więc przesuwamy go o zabraną kartę.
+        // Błąd drugiej aktywacji nie cofa zagrania.
+        const t2 = { ...t }; delete t2.gy; delete t2.gys; delete t2.gy2;
+        if (Number.isInteger(t.gy2) && t.gy2 !== t.gy) t2.gy = Number.isInteger(t.gy) && t.gy2 > t.gy ? t.gy2 - 1 : t.gy2;
         const snap = structuredClone(st);
         try { runFx(st, seat, def.fx, { t: t2, uid: u.uid }, ev); }
         catch (e) { if (!(e instanceof GameError)) throw e; Object.assign(st, snap); log(st, `Druga aktywacja (Taktyk) ${def.name}: ${e.message}`); }
@@ -771,7 +774,7 @@ function runFx(st, seat, fx, ctx, ev) {
     case 'draw1': drawCards(st, seat, 1, ev); break;
     case 'draw2': drawCards(st, seat, 2 + spellPower(st, seat), ev); break;
     case 'mill2':
-      for (let i = 0; i < 2; i++) { const c = o.deck.pop(); if (c) o.gy.push(c); }
+      { const c = o.deck.pop(); if (c) o.gy.push(c); } // Saper: 1 karta z wierzchu talii przeciwnika
       break;
     case 'discardOwn': {
       if (!p.hand.length) break;
@@ -1189,7 +1192,8 @@ function ability(st, seat, uid, t, ev) {
       const rows = c.fx === 'kamikaze' ? [u.row, frontRow(seat, u.row)] : [frontRow(seat, u.row)];
       for (const r of rows) {
         if (r == null) continue;
-        for (const id of [...st.rows[r].units]) dealDamage(st, id, p.reload ? 6 : 3, {}, ev);
+        // Przeładowanie: Kamikaze 6, Rozbijacz Szyków 4 (bez niego 3).
+        for (const id of [...st.rows[r].units]) dealDamage(st, id, p.reload ? (c.fx === 'czart' ? 4 : 6) : 3, {}, ev);
       }
       break;
     }

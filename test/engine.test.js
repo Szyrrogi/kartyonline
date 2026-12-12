@@ -1069,3 +1069,49 @@ test('Mentor Zastępu buffs cost-1 units only in its own row', () => {
   assert.equal(find(other.uid).atk, 2, 'inny rząd bez premii');
   assert.equal(find(other.uid).hp, 1);
 });
+
+test('Mag Życia gives base 4 HP only in its own row and the row ahead of it', () => {
+  const st = started();
+  const p = st.active;
+  const f = p === 0 ? 1 : -1;                 // kierunek „do przodu” (w stronę wroga)
+  const magRow = p === 0 ? 1 : 4;
+  put(st, 'n_mag1hp', p, magRow);
+  const same = put(st, 'n_imp', p, magRow);
+  const ahead = put(st, 'n_imp', p, magRow + f);
+  const behind = put(st, 'n_imp', p, magRow - f);
+  const v = view(st, p);
+  const hp = (uid) => v.rows.flatMap(r => r.units).find(u => u.uid === uid).hp;
+  assert.equal(hp(same.uid), 4, 'ten sam rząd');
+  assert.equal(hp(ahead.uid), 4, 'rząd przed Magiem');
+  assert.equal(hp(behind.uid), 1, 'rząd za Magiem bez efektu');
+});
+
+test('Taktyk: Archanioł revives twice when given a second graveyard pick (gy2)', () => {
+  let st = started();
+  const p = st.active;
+  const own = p === 0 ? 0 : 5;
+  put(st, 'h_taktyk', p, own);
+  st.players[p].gy = [{ iid: st.nextIid++, cid: 'n_gargoyl' }, { iid: st.nextIid++, cid: 'h_chlop' }, { iid: st.nextIid++, cid: 'n_imp' }];
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'h_archaniol' });
+  giveMana(st, p, 30);
+  st = act(st, p, { type: 'play', h: 0, row: own, t: { gy: 0, gy2: 2 } }).state;
+  const mine = Object.values(st.units).filter(u => u.owner === p).map(u => u.cid);
+  assert.ok(mine.includes('n_gargoyl'), 'pierwszy wybór');
+  assert.ok(mine.includes('n_imp'), 'drugi wybór (indeks sprzed pierwszego wskrzeszenia)');
+  assert.deepEqual(st.players[p].gy.map(i => i.cid), ['h_chlop']);
+});
+
+test('Rozbijacz Szyków: 3 damage normally, 4 with Przeładowanie', () => {
+  for (const [reload, dmg] of [[false, 3], [true, 4]]) {
+    let st = started();
+    const p = st.active;
+    const r0 = p === 0 ? 2 : 3;                 // Rozbijacz na skraju swojej połowy, wróg w rzędzie przed nim
+    const front = p === 0 ? 3 : 2;
+    const cz = put(st, 'n_czart', p, r0);
+    const foe = put(st, 'c_buff', 1 - p, front);  // 6 zdrowia – przeżyje
+    st.players[p].reload = reload;
+    giveMana(st, p, 20);
+    st = act(st, p, { type: 'ability', uid: cz.uid, t: {} }).state;
+    assert.equal(st.units[foe.uid].dmg, dmg, reload ? 'z Przeładowaniem' : 'bez Przeładowania');
+  }
+});
