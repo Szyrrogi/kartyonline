@@ -54,10 +54,10 @@
 
   // Schematy kolorów: rim = gradient obrzeża, gem = klejnot, dark = wnętrze
   const SCHOOL = {
-    woda:      { rim: ['#e0f4ff', '#3b82f6', '#12305e', '#9fd3ff'], gem: '#3b82f6', tex: [5, 9] },
-    ziemia:    { rim: ['#eef7c8', '#84cc16', '#2f4a0e', '#c4e35a'], gem: '#84cc16', tex: [2, 4] },
-    ogien:     { rim: ['#ffe2b0', '#ef4444', '#5a0f0f', '#ff9a3c'], gem: '#ef4444', tex: [6, 3] },
-    powietrze: { rim: ['#f0fbff', '#7dd3fc', '#0c4a6e', '#bae6fd'], gem: '#7dd3fc', tex: [11, 7] },
+    water:     { rim: ['#e0f4ff', '#3b82f6', '#12305e', '#9fd3ff'], gem: '#3b82f6', tex: [5, 9] },
+    earth:     { rim: ['#eef7c8', '#84cc16', '#2f4a0e', '#c4e35a'], gem: '#84cc16', tex: [2, 4] },
+    fire:      { rim: ['#ffe2b0', '#ef4444', '#5a0f0f', '#ff9a3c'], gem: '#ef4444', tex: [6, 3] },
+    air:       { rim: ['#f0fbff', '#7dd3fc', '#0c4a6e', '#bae6fd'], gem: '#7dd3fc', tex: [11, 7] },
   };
   const GOLD = ['#fff6c8', '#d9a33e', '#6b4310', '#e8b84a', '#fff2b0'];
   const COMMON_TEX = [8, 10, 4, 2];
@@ -67,8 +67,9 @@
   // Legendy: czerwona obramówka
   const LEG_PAL = { grad: ['#fff1f1', '#f87171', '#7f1d1d', '#fecaca'], hi: '#fecaca', acc: '#fca5a5' };
 
-  // Opis sposobu rysowania obramówki dla danej karty (zaklęcia – jak zwykłe karty wg rzadkości)
+  // Opis sposobu rysowania obramówki dla danej karty. Zaklęcia: kolor swojej szkoły (klucze jak w cards.json).
   function styleOf(card) {
+    if (card.type === 'spell' && SCHOOL[card.school]) return { kind: 'school', school: card.school };
     const rar = card.rarity || 1;
     if (rar >= 3) return { kind: 'legend' };
     if (rar === 2) return { kind: 'rare' };

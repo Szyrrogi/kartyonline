@@ -67,11 +67,13 @@
 
   // Słowa kluczowe w opisie karty pogrubiamy (najdłuższe najpierw, żeby "Nieograniczony ruch" nie rozpadło się na części).
   const KEYWORDS = ['Nieograniczony ruch', 'Odporny na ataki z dystansu', 'Kontratak strzelecki', 'Atak z dystansu', 'Ataki dystansowe', 'Atak dystansowy',
-    'Ruchliwość', 'Tchórz', 'Ewoluuj', 'Ochronę', 'Weteran', 'Położenie', 'Moc specjalna', 'Pasywna', 'Przeładowanie', 'Zasięg', 'Ochrona', 'Ataki z dystansu'];
+    'Ruchliwość', 'Tchórz', 'Ewoluuj', 'Ochrona', 'Ochronę', 'Wodnik', 'Moc zaklęć', 'Sztorm', 'sztorm', 'Kradzież życia', 'Weteran', 'Położenie', 'Moc specjalna', 'Pasywna', 'Przeładowanie', 'Zasięg', 'Ataki z dystansu'];
+  // Odmiana w tekście karty -> hasło podstawowe (w panelu słów kluczowych zawsze mianownik).
+  const KW_CANON = { 'Ochronę': 'Ochrona', 'sztorm': 'Sztorm' };
   const KW_RE = new RegExp('(' + KEYWORDS.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g');
   function rich(text) {
     const frag = document.createDocumentFragment();
-    // Liczby zmieniane mocą zaklęć (przed „(+moc zaklęć)”) pogrubiamy na złoto.
+    // Liczby zmieniane mocą zaklęć pogrubiamy na złoto.
     String(text || '').split(KW_RE).forEach((part, i) => {
       if (!part) return;
       if (i % 2 === 1) { frag.append(el('b', { class: 'kw', text: part })); return; }
@@ -91,7 +93,6 @@
   // Wyjaśnienia słów kluczowych – pokazywane po prawej stronie dużego podglądu karty.
   const KW_INFO = {
     'Ewoluuj': 'Jednostka zamienia się w losową jednostkę o koszcie o 1 większym.',
-    'Ochronę': 'Blokuje najbliższe obrażenia, jakie otrzyma jednostka.',
     'Nieograniczony ruch': 'Jednostka może przesunąć się dowolnie daleko w jednej turze, a nie tylko o jeden rząd.',
     'Ruchliwość': 'Jednostka zagrana w tej turze musi się ruszyć w swojej następnej turze. Jeśli się nie ruszy, ginie na koniec tury.',
     'Atak z dystansu': 'Sięga o jeden rząd dalej i nie dostaje kontrataku od celu.',
@@ -100,21 +101,28 @@
     'Atak dystansowy': 'Atak z dystansu: sięga o jeden rząd dalej i nie dostaje kontrataku.',
     'Kontratak strzelecki': 'Gdy zostanie zaatakowana, odpowiada strzałem nawet na atak z dystansu.',
     'Odporny na ataki z dystansu': 'Nie można jej zranić atakiem z dystansu.',
-    'Tchórz': 'Gdy jest sama w rzędzie albo tylko z innymi Tchórzami, cofa się o jeden rząd w stronę Twojego muru (jeśli może). Sprawdzane po każdej akcji. Nie może atakować.',
+    'Tchórz': 'Gdy jest sama w rzędzie albo tylko z innymi Tchórzami, cofa się o jeden rząd w stronę Twojego muru (jeśli może). Nie może atakować.',
     'Weteran': 'Efekt uruchamia się po śmierci tej jednostki.',
     'Położenie': 'Efekt uruchamia się, gdy jednostka zostaje wystawiona na pole bitwy.',
     'Moc specjalna': 'Aktywna zdolność: uruchamiasz ją kulą przy jednostce, zużywa jej akcję w turze.',
     'Pasywna': 'Efekt działa stale, bez aktywowania.',
     'Przeładowanie': 'Mocniejsza wersja efektu. Aktywna od zagrania Profesora do końca gry.',
     'Zasięg': 'Zwiększa zasięg ataku z dystansu o jeden rząd.',
-    'Ochrona': 'Blokuje najbliższe obrażenia, jakie otrzyma jednostka.',
+    'Ochrona': 'Blokuje następne punkty obrażeń, jakie otrzyma jednostka.',
+    'Moc zaklęć': 'Zwiększa pogrubione liczby na zaklęciach i efektach o tyle, ile wynosi moc zaklęć.',
+    'Kradzież życia': 'Zadane przez tę jednostkę obrażenia leczą ją o tyle samo (zmniejszają jej obrażenia w ataku).',
+    'Sztorm': 'Efekt wody na rzędzie: jednostki w nim dostają -1/-1 (Wodnik: +1/1).',
+    'Wodnik': 'Gdy jej rząd jest zalany sztormem (efekt wody), ta jednostka dostaje +1/1 zamiast -1/-1.',
   };
   // Panel z prostokątami: każde słowo kluczowe z opisu karty z wyjaśnieniem.
   function keywordPanel(text) {
     const found = [...new Set(String(text || '').match(KW_RE) || [])];
     const box = el('div', { class: 'kw-panel' });
-    for (const k of found) {
-      if (!KW_INFO[k]) continue;
+    const seen = new Set();
+    for (const raw of found) {
+      const k = KW_CANON[raw] || raw;
+      if (!KW_INFO[k] || seen.has(k)) continue;
+      seen.add(k);
       box.append(el('div', { class: 'kw-box' }, el('b', { text: k }), el('span', { text: KW_INFO[k] })));
     }
     if (!box.childElementCount) box.style.display = 'none'; // brak słów kluczowych – bez pustej kolumny
@@ -948,11 +956,13 @@
       const rar = R.rarityOf(c);
       const node = cardEl(c.id, { count: have > 0 ? have : null, onclick: () => openCollCard(c.id) });
       if (have <= 0) node.classList.add('unowned');
-      grid.append(el('div', { class: 'coll-cell' }, node,
+      const cell = el('div', { class: 'coll-cell' }, node,
         el('div', { class: 'coll-meta', text: have > 0 ? `Posiadasz: ${have}` : 'Nieposiadana' }),
         el('div', { class: 'coll-actions' },
-          el('button', { class: 'small-btn craft', disabled: store.dust < R.DUST_CRAFT[rar] ? 'disabled' : undefined, text: `Stwórz −${R.DUST_CRAFT[rar]}`, onclick: (e) => { e.stopPropagation(); craftCard(c.id); } }),
-          el('button', { class: 'small-btn', disabled: have <= 0 ? 'disabled' : undefined, text: `Zniszcz +${R.DUST_DISENCHANT[rar]}`, onclick: (e) => { e.stopPropagation(); disenchantCard(c.id); } }))));
+          el('button', { class: 'small-btn craft', disabled: store.dust < R.DUST_CRAFT[rar] ? 'disabled' : undefined, text: `Wytwórz −${R.DUST_CRAFT[rar]}`, onclick: (e) => { e.stopPropagation(); craftCard(c.id); } }),
+          el('button', { class: 'small-btn', disabled: have <= 0 ? 'disabled' : undefined, text: `Rozbij +${R.DUST_DISENCHANT[rar]}`, onclick: (e) => { e.stopPropagation(); disenchantCard(c.id); } })));
+      cell.dataset.cid = c.id; // podgląd z opisem i słowami kluczowymi przy najechaniu
+      grid.append(cell);
     }
   }
   function openCollCard(cid) {
@@ -1036,11 +1046,11 @@
   }
   function hideDeckPreview() { if (deckPreview) deckPreview.classList.add('hidden'); }
   document.addEventListener('pointerover', (e) => {
-    const t = e.target && e.target.closest ? e.target.closest('.deck-row[data-cid]') : null;
+    const t = e.target && e.target.closest ? e.target.closest('.deck-row[data-cid], .coll-cell[data-cid]') : null;
     if (t) showDeckPreview(t.dataset.cid, t); else hideDeckPreview();
   }, true);
 
-  // Stwórz / zniszcz kopię karty (używane pod kartą i w podglądzie).
+  // Wytwórz / rozbij kopię karty (używane pod kartą i w podglądzie).
   function craftCard(cid) {
     const rar = R.rarityOf(DB[cid]);
     if (store.dust < R.DUST_CRAFT[rar]) return toast('Za mało pyłu');
@@ -1084,7 +1094,7 @@
         <li>Każda jednostka może się przesunąć o 1 rząd (Nieograniczony ruch – dowolnie daleko) i zaatakować albo użyć zdolności.</li>
         <li>Wejście na rząd wroga przejmuje ten rząd – tam możesz wystawiać jednostki.</li>
         <li>Zdrowie jednostek odnawia się na początku Twojej tury.</li>
-        <li>Atak grupowy: zaznacz kilka jednostek (Ctrl+klik) i kliknij wrogi rząd. Przeciwnik wybiera kolejność, obrażenia idą w tej kolejności, nadmiar przechodzi na następną jednostkę.</li>
+        <li>Atak grupowy: zaznacz kilka jednostek (Ctrl+klik) i kliknij wrogi rząd. Przeciwnik wybiera kolejność, punkty obrażeń idą w tej kolejności, nadmiar przechodzi na następną jednostkę.</li>
         <li>Ataki z dystansu sięgają o 1 dalej i nie dostają kontrataku.</li>
       </ul>
       <h3>Wygrana</h3>

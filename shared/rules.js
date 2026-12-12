@@ -105,6 +105,22 @@
       }
       return out;
     },
+
+    // Odmiana „punkt many” po liczbie: 1 punkt many, 2–4 punkty many, 5+ punktów many.
+    manyPunkty(n) {
+      const a = Math.abs(n) % 100, b = a % 10;
+      if (a === 1) return 'punkt many';
+      if (b >= 2 && b <= 4 && (a < 12 || a > 14)) return 'punkty many';
+      return 'punktów many';
+    },
+
+    // Odmiana „punkt obrażeń” po liczbie: 1 punkt obrażeń, 2–4 punkty obrażeń, 5+ punktów obrażeń (także 12–14 → punktów obrażeń).
+    obrazenia(n) {
+      const a = Math.abs(n) % 100, b = a % 10;
+      if (a === 1) return 'punkt obrażeń';
+      if (b >= 2 && b <= 4 && (a < 12 || a > 14)) return 'punkty obrażeń';
+      return 'punktów obrażeń';
+    },
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = RULES;

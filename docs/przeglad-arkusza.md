@@ -139,7 +139,7 @@ Legenda statusu:
 
 - Woda: Połóż efekt wody 1 ✅, Daj ochronę 1 ✅, Ewolucja 1 ✅, Przeniesienie 1 ✅, Dobieraj aż tyle co oponent 2 ✅, Przyzwij losową (koszt 4) 3 ✅, Zalej wszystkie rzędy wodą 4 ✅.
 - Ziemia: Zwiększ HP muru o 5 (2) ✅, Podwójne obrażenia 2 ✅, Wskrześ do 5 o koszcie ≤ 1 (3) ✅, Wskrześ ≤ 6 (5) ✅, Zmuś skrajną do ataku na sąsiada (5) ✅, Uderzenie w mur za karty na cmentarzu (6) ✅.
-- Ogień: Zadaj 2 obrażenia (1) ✅, Ofiara (1) ✅, Podpal rząd (3) ✅, Zadaj 2 wszystkim w rzędzie (3) ✅, +4 siły (3) ✅, Zadaj 9 (5) ✅, Zadaj 7 wszystkim (7) ✅.
+- Ogień: Zadaj 2 obrażenia (1) ✅, Ofiara (1) ✅, Podpal rząd (3) ✅, Zadaj 2 wszystkim w rzędzie (3) ✅, +4 ataku (3) ✅, Zadaj 9 (5) ✅, Zadaj 7 wszystkim (7) ✅.
 - Powietrze: Dodatkowy ruch (0) ✅, Rozproszenie pogody (1) ✅, Dobierz 2 (2) ✅, Cofnij cały rząd (3) ✅, Pchnij cały rząd (3) ✅, Cofnij jednostkę (4) ✅, Przyzwij 3 z talii o koszcie 2 (4) ✅.
 
 ## Pytania (❓) — do wyjaśnienia
@@ -152,7 +152,7 @@ Legenda statusu:
 6. **Ruchliwość** (Nomadzi, Pustynny Sokół, Skoczek): co to znaczy? Czy to nieograniczony ruch, ruch o dwa pola, czy coś innego?
 7. **Statek Piracki**: „Zagraj Sztorm” — jaki to efekt?
 8. **Kamikaze i Czart**: „Przeładowanie: zamiast tego zadaj 6” — to ma być osobny tryb zdolności (wyzwalany czym?) czy dodatkowy stan?
-9. **Poszukiwacz kul** („Moc zaklęć +1”): zwiększa obrażenia i siłę wszystkich zaklęć, czy tylko zaklęć z wieży?
+9. **Poszukiwacz kul** („Moc zaklęć +1”): zwiększa obrażenia i atak wszystkich zaklęć, czy tylko zaklęć z wieży?
 10. **Żmij many** („+1 ataku, gdy zagrasz zaklęcie”): na stałe czy do końca tury?
 11. **Random** („przekształć jednostki w losowe o koszcie +1”): z jakiej puli? Czy zachowuje HP i pozycję?
 12. **Elfy**: czy Dżin, Wkurzator i Mag 1 HP mają być frakcją Elfy? Dziś są neutralne.

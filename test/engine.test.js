@@ -289,14 +289,18 @@ test('Wilk: +1 attack per other own wolf, enemy wolves do not count', () => {
   assert.equal(stats(st, w1).atk, base + 1);
 });
 
-test('Pustynny Przewodnik: +2/+2 with three own nomads on the battlefield', () => {
+test('Pustynny Przewodnik: +3/3 for each other own nomad in its row (not elsewhere on the field)', () => {
   const st = started();
   const g = put(st, 'k_przewodnik', 0, 2);
   const before = stats(st, g);
-  put(st, 'k_nomadzi', 0, 3);
-  put(st, 'k_nomadzi', 0, 3);
-  assert.equal(stats(st, g).atk, before.atk + 2);
-  assert.equal(stats(st, g).hp, before.hp + 2);
+  put(st, 'k_nomadzi', 0, 2);
+  assert.equal(stats(st, g).atk, before.atk + 3);
+  assert.equal(stats(st, g).hp, before.hp + 3);
+  put(st, 'k_nomadzi', 0, 4); // inny rząd – bez bonusu
+  assert.equal(stats(st, g).atk, before.atk + 3);
+  put(st, 'k_nomadzi', 0, 2);
+  assert.equal(stats(st, g).atk, before.atk + 6);
+  assert.equal(stats(st, g).hp, before.hp + 6);
 });
 
 test('Kopista: placed copy takes attack and health of the chosen friendly unit', () => {
@@ -599,15 +603,16 @@ test('mulligan: a swapped card takes the same slot in hand; the rest keep their 
   assert.equal(r.players[0].mullLeft, RULES.MULLIGAN_MAX - 1);
 });
 
-test('coins are not mana: Karma revive costs 2 coins', () => {
+test('Karma revive costs 2 mana (not coins)', () => {
   let st = started();
   st.players[0].gy = [{ iid: 7001, cid: 'c_karma' }];
-  giveMana(st, 0, 5);
-  assert.equal(applyAction(st, 0, { type: 'gyRevive', gy: 0, row: 2 }).ok, false, 'brak monet');
-  st.players[0].coins = 2;
+  st.players[0].coins = 9;
+  giveMana(st, 0, 1);
+  assert.equal(applyAction(st, 0, { type: 'gyRevive', gy: 0, row: 2 }).ok, false, 'za mało many');
+  giveMana(st, 0, 4);
   st = act(st, 0, { type: 'gyRevive', gy: 0, row: 2 }).state;
-  assert.equal(st.players[0].coins, 0);
-  assert.equal(st.players[0].mana, 5, 'mana nietknięta');
+  assert.equal(st.players[0].coins, 9, 'monety nietknięte');
+  assert.equal(st.players[0].mana, 2, '4 many minus 2');
 });
 
 test('rows up to your furthest unit are yours; passed rows are captured; retreating gives them back', () => {
@@ -828,7 +833,7 @@ test('Zablokuj: the chosen enemy loses its ability', () => {
   assert.equal(r.ok, false);
 });
 
-test('water weather: -1/-1 for units in the flooded row, Wodnik gets +1/+1', () => {
+test('water weather: -1/-1 for units in the flooded row, Wodnik gets +1/1', () => {
   const st = started();
   const p = st.active;
   const row = p === 0 ? 2 : 3;
@@ -841,7 +846,7 @@ test('water weather: -1/-1 for units in the flooded row, Wodnik gets +1/+1', () 
 });
 
 
-test('Przeklęty Pirat: after being revived gets a permanent +1/+1', () => {
+test('Przeklęty Pirat: after being revived gets a permanent +1/1', () => {
   let st = started();
   const p = st.active;
   const row = p === 0 ? 2 : 3;

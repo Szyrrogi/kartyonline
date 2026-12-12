@@ -1629,6 +1629,8 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 
 /* ---- podgląd karty + wyjaśnienia słów kluczowych ---- */
 .preview-wrap { display: flex; gap: 12px; align-items: flex-start; }
+.preview-refs { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.preview-refs-h { font-size: 12px; opacity: .8; }
 .kw-panel { display: flex; flex-direction: column; gap: 8px; width: 230px; }
 .kw-box { background: #120d08f2; border: 1px solid var(--gold); border-radius: 8px; padding: 8px 10px; box-shadow: 0 4px 12px #000a; }
 .kw-box b { display: block; color: var(--gold-hi); font-size: 13px; margin-bottom: 3px; }
@@ -1641,22 +1643,8 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 
 /* ---- obramówki kart: rzadkie (niebieskie) i legendarne (złote), po 3 warianty ----
    Pierścień to gradient w ramce (maska), bez nitów i przerywanych linii. */
-.card.r2::before, .card.r3::before {
-  content: ""; position: absolute; inset: -4px; border-radius: 17px; padding: 3px;
-  background: var(--ring); pointer-events: none; z-index: 8;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor; mask-composite: exclude;
-}
-/* rzadkie */
-.card.r2 { --ring: linear-gradient(135deg, #e9f2fb, #6f8fb0 35%, #c9dcef 55%, #43607d); }
-.card.r2.fv1 { --ring: linear-gradient(135deg, #9ad8ff, #1f5fbf 40%, #7fe0ff 62%, #1a3f86); }
-.card.r2.fv2 { --ring: linear-gradient(135deg, #ffffff, #9fdcff 45%, #eaf9ff 62%, #5fa8d6); }
-/* legendarne (z delikatnym przesuwaniem blasku) */
-.card.r3 { --ring: linear-gradient(135deg, #fff3c4, #f2c14e 30%, #8a5a1c 55%, #ffd36b 75%, #b07a2a); }
-.card.r3.fv1 { --ring: linear-gradient(135deg, #ffd6a0, #ff6a2a 35%, #7a1d00 60%, #ffb22e 80%); }
-.card.r3.fv2 { --ring: linear-gradient(135deg, #f0e1ff, #a46bff 40%, #4a1f88 60%, #5ff5e0 85%); }
-.card.r3::before { background-size: 300% 100%; animation: ringShift 6s linear infinite; }
-@keyframes ringShift { 0% { background-position: 0% 50%; } 100% { background-position: 100% 50%; } }
+/* Obramówki rzadkich i legendarnych kart rysuje frames.js (SVG). Stary pierścień CSS (::before)
+   dublował ramkę poza kartą, więc został usunięty. */
 
 /* ---- kolekcja z taliami: nagłówki talii zawsze widoczne (przewija się tylko zawartość) ---- */
 .coll-layout { height: calc(100vh - 118px); min-height: 480px; align-items: stretch; }

@@ -83,7 +83,7 @@
   function fxSteps(fx, cost, mana, isUnit) {
     const xMax = Math.max(0, mana);   // X płacone monetami potyczki (mana to 2. argument)
     switch (fx) {
-      case 'armata': return [{ type: 'x', max: xMax, label: 'Ile X monet wydać (tyle samo obrażeń)?' }, { type: 'unit', side: 'enemy', dmg: true }];
+      case 'armata': return [{ type: 'x', max: xMax, label: 'Ile X monet wydać (tyle samo punktów obrażeń)?' }, { type: 'unit', side: 'enemy', dmg: true }];
       case 'kapitan': return [{ type: 'x', max: xMax, label: 'Ile X monet wydać (+X/+X)?' }];
       case 'dmgUnit2': case 'dmgUnit9':
         return [{ type: 'unit', side: 'any', dmg: true }];
@@ -129,7 +129,7 @@
   }
   function unitCandidate(step, u) {
     if (step.type !== 'unit') return false;
-    // Mur: można go zranić kartą zadającą obrażenia (tylko wrogi); nie jest celem innych efektów.
+    // Mur: można go zranić kartą zadającą punkty obrażeń (tylko wrogi); nie jest celem innych efektów.
     if (u.tower && (!step.dmg || u.owner === seat)) return false;
     if (step.side === 'enemy' && u.owner === seat) return false;
     if (step.side === 'friend' && u.owner !== seat) return false;
@@ -311,7 +311,7 @@
   }
   function startGyRevive(idx) {
     if (!myTurn()) return C.toast('Teraz nie jest Twoja tura');
-    if (me().coins < 2) return C.toast('Pokutująca Dusza kosztuje 2 monety');
+    if (me().mana < 2) return C.toast('Pokutująca Dusza kosztuje 2 punkty many');
     build = { kind: 'gyRevive', gy: idx, t: {}, steps: [{ type: 'row', own: true }], i: 0 };
     C.closeModal();
     render();
@@ -497,7 +497,11 @@
     const card = C.cardEl(cid, {});
     card.classList.add('big');
     card.classList.remove('clickable');
-    p.append(E('div', { class: 'preview-wrap' }, card, C.keywordPanel(C.DB[cid] ? C.DB[cid].text : '')));
+    const refs = (C.DB[cid] && C.DB[cid].refs) || [];
+    const refBox = refs.length ? E('div', { class: 'preview-refs' },
+      E('div', { class: 'preview-refs-h', text: 'Dotyczy karty:' }),
+      ...refs.map(rid => C.cardEl(rid, { small: true }))) : null;
+    p.append(E('div', { class: 'preview-wrap' }, card, C.keywordPanel(C.DB[cid] ? C.DB[cid].text : ''), refBox));
     const u = uid != null ? unitById(uid) : null;
     if (u) p.append(E('div', { class: 'preview-now', text: `Teraz: ⚔${u.atk}  ♥${u.cur}/${u.hp}` }));
     const r = anchor.getBoundingClientRect();
@@ -796,13 +800,13 @@
     const step = build && cur();
     const bar = E('div', { class: 'action-bar' });
     if (V.pending && V.pending.kind === 'death') {
-      bar.append(E('span', { class: 'status', text: V.pending.mine ? `Weteran: wybierz jednostkę, która dostaje ${V.pending.dmg} obrażenia` : 'Przeciwnik wybiera cel Weterana…' }));
+      bar.append(E('span', { class: 'status', text: V.pending.mine ? `Weteran: wybierz jednostkę, która dostaje ${V.pending.dmg} ${window.RULES.obrazenia(V.pending.dmg)}` : 'Przeciwnik wybiera cel Weterana…' }));
     } else if (V.pending && V.pending.kind === 'elem') {
-      bar.append(E('span', { class: 'status', text: V.pending.mine ? (V.pending.el === 'ogien' ? `Żywiołak ognia: wybierz wrogą jednostkę, która dostaje ${V.pending.x} obrażeń` : 'Żywiołak powietrza: wybierz wrogą jednostkę, która wraca do ręki') : 'Przeciwnik wybiera cel żywiołaka…' }));
+      bar.append(E('span', { class: 'status', text: V.pending.mine ? (V.pending.el === 'ogien' ? `Żywiołak ognia: wybierz wrogą jednostkę, która dostaje ${V.pending.x} ${window.RULES.obrazenia(V.pending.x)}` : 'Żywiołak powietrza: wybierz wrogą jednostkę, która wraca do ręki') : 'Przeciwnik wybiera cel żywiołaka…' }));
     } else if (V.pending && V.pending.kind === 'order' && V.pending.mine) {
       bar.append(E('span', { class: 'status', text: 'Wybierz kolejność kontrataku' }));
       bar.append(E('button', { class: 'primary', text: 'Pokaż wybór', onclick: () => { orderOpen = true; orderPick = orderPick || []; showOrder(); } }));
-    } else if (V.pending && !V.pending.mine) bar.append(E('span', { class: 'status', text: 'Przeciwnik wybiera kolejność obrażeń…' }));
+    } else if (V.pending && !V.pending.mine) bar.append(E('span', { class: 'status', text: 'Przeciwnik wybiera kolejność punktów obrażeń…' }));
     else if (!myTurn()) bar.append(E('span', { class: 'muted', text: 'Czekasz na ruch przeciwnika.' }));
     if (build && step) {
       const prompt = step.type === 'row' ? 'Wybierz podświetlony rząd (lub upuść kartę)'
@@ -830,7 +834,7 @@
     const canPower = pc != null && myTurn() && me().mana >= pc;
     const power = E('button', {
       class: 'power' + (canPower ? ' ready' : ''), disabled: canPower ? undefined : 'disabled',
-      title: pc != null ? `Moc muru: +10 punktów muru (za ${pc} many)` : 'Moc muru wykorzystana',
+      title: pc != null ? `Moc muru: +10 punktów muru (za ${pc} ${window.RULES.manyPunkty(pc)})` : 'Moc muru wykorzystana',
       onclick: () => { build = null; sel = null; send({ type: 'power' }); render(); },
     }, E('span', { class: 'pcost', text: pc != null ? String(pc) : '✓' }), E('b', { text: '+10' }), E('span', { text: 'mur' }));
 
@@ -945,7 +949,7 @@
     cards.forEach((cid, idx) => {
       const canRevive = who === seat && cid === 'c_karma' && !build && myTurn();
       list.append(E('div', { style: 'display:flex;flex-direction:column;gap:6px' }, C.cardEl(cid, { small: true }),
-        canRevive ? E('button', { text: 'Wskrześ (2 many)', onclick: () => startGyRevive(idx) }) : null));
+        canRevive ? E('button', { text: 'Wskrześ (2 punkty many)', onclick: () => startGyRevive(idx) }) : null));
     });
     C.openModal(E('div', {},
       E('h3', { text: who === seat ? 'Twój cmentarz' : 'Cmentarz przeciwnika' }),
@@ -1059,7 +1063,7 @@
       buttons));
   }
 
-  // ---------- efekty: animacje i liczby obrażeń ----------
+  // ---------- efekty: animacje i liczby punktów obrażeń ----------
   function floatText(anchor, text, cls) {
     if (!anchor) return;
     const r = anchor.getBoundingClientRect();
@@ -1178,7 +1182,7 @@
     }
   }
 
-  // Animacje i liczby po przerysowaniu planszy: wypad/strzał, cios, obrażenia, śmierć.
+  // Animacje i liczby po przerysowaniu planszy: wypad/strzał, cios, punkty obrażeń, śmierć.
   function popChanges(a, b) {
     if (!a || !b) return;
     const before = new Map();
@@ -1192,7 +1196,7 @@
   }
   function playFx(events, ghosts, rects) {
     const at = hitTimes(events);
-    // Obrażenia od zaklęcia spadają dopiero, gdy kula doleci (czas lotu jak w Anim.spell).
+    // Punkty punktów obrażeń od zaklęcia spadają dopiero, gdy kula doleci (czas lotu jak w Anim.spell).
     const SPELL_FLIGHT = 620;
     (events || []).forEach((ev, i) => {
       if (ev.k !== 'spell') return;

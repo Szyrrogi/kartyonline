@@ -27,10 +27,13 @@
     "hp": 4,
     "rarity": 1,
     "tags": [],
-    "text": "Wodnik 1. Położenie: zagraj sztorm – połóż efekt wody na wybrany rząd.",
+    "text": "Wodnik 1. Położenie: połóż sztorm na wybrany rząd.",
     "wodnik": true,
     "fx": "sztorm",
-    "trig": "play"
+    "trig": "play",
+    "refs": [
+      "s_w1"
+    ]
   },
   {
     "id": "n_armata",
@@ -44,7 +47,7 @@
     "tags": [],
     "fx": "armata",
     "trig": "play",
-    "text": "Położenie: wydaj X monet i zadaj X obrażeń."
+    "text": "Położenie: wydaj X monet i zadaj X punktów obrażeń."
   },
   {
     "id": "n_kapitan",
@@ -60,7 +63,7 @@
     ],
     "fx": "kapitan",
     "trig": "play",
-    "text": "Położenie: wydaj X monet i zyskaj +X/X."
+    "text": "Położenie: wydaj X monet i otrzymaj +X/X."
   },
   {
     "id": "n_imp",
@@ -74,7 +77,7 @@
     "tags": [
       "Zwierzę"
     ],
-    "text": ""
+    "text": "Zwierzę bez specjalnych zdolności."
   },
   {
     "id": "n_dzin",
@@ -88,7 +91,7 @@
     "tags": [],
     "fx": "dzin",
     "trig": "passive",
-    "text": "Jego atak jest zawsze równy obecnemu zdrowiu."
+    "text": "Atak tej jednostki jest zawsze równy jej aktualnemu zdrowiu."
   },
   {
     "id": "n_gargoyl",
@@ -115,7 +118,7 @@
     "fx": "kamikaze",
     "trig": "turnStart",
     "act": false,
-    "text": "Na początku tury zadaj 3 obrażenia wszystkim jednostkom w swoim rzędzie oraz w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 6."
+    "text": "Na początku tury zadaj 3 punkty obrażeń wszystkim jednostkom w swoim rzędzie oraz w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 6."
   },
   {
     "id": "n_szlam",
@@ -129,7 +132,7 @@
     "tags": [],
     "fx": "weteranDmg2",
     "trig": "death",
-    "text": "Weteran: zadaj wybranej jednostce 2 obrażenia."
+    "text": "Weteran: zadaj wybranej jednostce 2 punkty obrażeń."
   },
   {
     "id": "n_furiat",
@@ -155,7 +158,7 @@
     "tags": [],
     "fx": "suport",
     "trig": "passive",
-    "text": "Pozostałe jednostki w rzędzie otrzymują +1 zdrowia. Przeładowanie: zamiast tego +2 zdrowia."
+    "text": "Pozostałe jednostki w tym rzędzie otrzymują +1 zdrowia. Przeładowanie: zamiast tego +2 zdrowia."
   },
   {
     "id": "n_wkurzator",
@@ -268,7 +271,7 @@
     "fx": "czart",
     "trig": "active",
     "act": true,
-    "text": "Moc specjalna: zadaj 3 obrażenia wszystkim jednostkom w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 6."
+    "text": "Moc specjalna: zadaj 3 punkty obrażeń wszystkim jednostkom w rzędzie przed sobą. Przeładowanie: zamiast tego zadaj 6."
   },
   {
     "id": "n_laki",
@@ -322,7 +325,7 @@
     "tags": [],
     "fx": "skoczek",
     "trig": "passive",
-    "text": "Za każdym ruchem zyskaj monetę. Ruchliwość.",
+    "text": "Za każdy ruch zyskaj monetę. Ruchliwość.",
     "ruch": true
   },
   {
@@ -415,7 +418,7 @@
     "tags": [],
     "fx": "dmgUnit2",
     "trig": "play",
-    "text": "Położenie: zadaj wybranej jednostce 2 obrażenia."
+    "text": "Położenie: zadaj wybranej jednostce 2 punkty obrażeń."
   },
   {
     "id": "h_medyk",
@@ -443,7 +446,7 @@
     "tags": [],
     "fx": "rycerz",
     "trig": "passive",
-    "text": "Ataki dystansowe w stronę tej jednostki są zmniejszone o 1."
+    "text": "Ataki dystansowe w tę jednostkę są zmniejszone o 1."
   },
   {
     "id": "h_gryf",
@@ -545,7 +548,7 @@
     "moveAny": true,
     "fx": "kon",
     "trig": "passive",
-    "text": "Nieograniczony ruch. Otrzymuje +1 do ataku za każde pole, które przeszedł w tej turze."
+    "text": "Nieograniczony ruch. Ta jednostka otrzymuje +1 do ataku za każde pole, które przeszła w tej turze."
   },
   {
     "id": "h_aniol",
@@ -577,7 +580,7 @@
     "moveAny": true,
     "fx": "archaniol",
     "trig": "play",
-    "text": "Nieograniczony ruch. Przy wystawieniu możesz wskrzesić jednostkę o koszcie 5 lub mniejszym."
+    "text": "Nieograniczony ruch. Położenie: możesz wskrzesić jednostkę o koszcie 5 lub mniejszym."
   },
   {
     "id": "c_szczur",
@@ -605,7 +608,7 @@
     "tags": [],
     "fx": "karma",
     "trig": "grave",
-    "text": "Gdy jest na cmentarzu, możesz go wskrzesić za 2 monety."
+    "text": "Gdy jest na cmentarzu, możesz go wskrzesić za 2 punkty many."
   },
   {
     "id": "c_trup",
@@ -688,7 +691,7 @@
     "tags": [],
     "fx": "wampirPusty",
     "trig": "passive",
-    "text": "Otrzymuje +2/2, gdy nie masz kart na ręce."
+    "text": "Ta jednostka otrzymuje +2/2, gdy nie masz kart na ręce."
   },
   {
     "id": "c_wampir",
@@ -799,7 +802,7 @@
     "tags": [],
     "fx": "koxCost",
     "trig": "passive",
-    "text": "Kosztuje 1 mniej za każdą przyjazną jednostkę na polu bitwy."
+    "text": "Ta karta kosztuje 1 mniej za każdą przyjazną jednostkę na polu bitwy."
   },
   {
     "id": "d_emisariusz",
@@ -827,7 +830,7 @@
     "tags": [],
     "fx": "krasnalHome",
     "trig": "passive",
-    "text": "Otrzymuje +1/1, gdy znajduje się na swoich startowych rzędach."
+    "text": "Ta jednostka otrzymuje +1/1, gdy znajduje się na Twoich startowych rzędach."
   },
   {
     "id": "d_asasyn",
@@ -841,7 +844,7 @@
     "tags": [],
     "fx": "asasyn",
     "trig": "passive",
-    "text": "Otrzymuje +1/1, gdy jest na startowych rzędach przeciwnika."
+    "text": "Ta jednostka otrzymuje +1/1, gdy jest na startowych rzędach przeciwnika."
   },
   {
     "id": "d_skala",
@@ -868,7 +871,7 @@
     "ranged": true,
     "fx": "zasieg",
     "trig": "passive",
-    "text": "Atak z dystansu. Zasięg zwiększony o 1."
+    "text": "Atak z dystansu. Zasięg tej jednostki zwiększony o 1."
   },
   {
     "id": "d_krasnal_lancuchy",
@@ -899,7 +902,7 @@
     "fx": "monetaZiom",
     "trig": "active",
     "act": true,
-    "text": "Moc specjalna: otrzymujesz 1 manę do końca tury."
+    "text": "Moc specjalna: otrzymujesz 1 punkt many do końca tury."
   },
   {
     "id": "d_odpychacz",
@@ -965,7 +968,7 @@
     "tags": [],
     "fx": "wsparcie",
     "trig": "passive",
-    "text": "Otrzymuje atak z dystansu, gdy jest na rzędzie wsparcia."
+    "text": "Ta jednostka otrzymuje atak z dystansu, gdy jest na rzędzie wsparcia."
   },
   {
     "id": "d_czarodziej",
@@ -1007,7 +1010,7 @@
     "tags": [],
     "fx": "smok",
     "trig": "passive",
-    "text": "Otrzymuje +2 ataku w turze przeciwnika."
+    "text": "Ta jednostka otrzymuje +2 ataku w turze przeciwnika."
   },
   {
     "id": "s_w2",
@@ -1051,7 +1054,7 @@
     "rarity": 2,
     "fx": "drawToOpp",
     "trig": "spell",
-    "text": "Dobieraj karty, aż będziesz miał tyle co przeciwnik."
+    "text": "Dobieraj karty, aż będziesz mieć tyle kart co przeciwnik."
   },
   {
     "id": "s_w6",
@@ -1073,7 +1076,7 @@
     "rarity": 2,
     "fx": "wallHeal5",
     "trig": "spell",
-    "text": "Zwiększ HP muru o **5**."
+    "text": "Zwiększ zdrowie muru o **5**."
   },
   {
     "id": "s_e2",
@@ -1084,7 +1087,7 @@
     "rarity": 2,
     "fx": "doubleDmg",
     "trig": "spell",
-    "text": "Wybrana jednostka otrzymuje podwójne obrażenia (do końca tury)."
+    "text": "Wybrana jednostka otrzymuje podwójne punkty obrażeń (do końca tury)."
   },
   {
     "id": "s_e3",
@@ -1117,7 +1120,7 @@
     "rarity": 2,
     "fx": "forceAttack",
     "trig": "spell",
-    "text": "Zmuś skrajną jednostkę, by zaatakowała sąsiada."
+    "text": "Wybierz jednostkę na skraju rzędu. Zmuś ją, by zaatakowała sąsiada."
   },
   {
     "id": "s_e6",
@@ -1128,7 +1131,7 @@
     "rarity": 2,
     "fx": "wallDmgGY",
     "trig": "spell",
-    "text": "Zadaj murowi przeciwnika 1 obrażenie za każdą kartę na Twoim cmentarzu."
+    "text": "Zadaj murowi przeciwnika 1 punkt obrażeń za każdą kartę na Twoim cmentarzu."
   },
   {
     "id": "s_f1",
@@ -1139,7 +1142,7 @@
     "rarity": 2,
     "fx": "dmgUnit2",
     "trig": "spell",
-    "text": "Zadaj **2** obrażenia wybranej jednostce."
+    "text": "Zadaj **2** punkty obrażeń wybranej jednostce."
   },
   {
     "id": "s_f2",
@@ -1161,7 +1164,7 @@
     "rarity": 2,
     "fx": "dmgRow2",
     "trig": "spell",
-    "text": "Zadaj **2** obrażenia wszystkim jednostkom w rzędzie."
+    "text": "Zadaj **2** punkty obrażeń wszystkim jednostkom w rzędzie."
   },
   {
     "id": "s_f5",
@@ -1172,7 +1175,7 @@
     "rarity": 2,
     "fx": "atk4",
     "trig": "spell",
-    "text": "Zwiększ siłę jednostki o **4**."
+    "text": "Zwiększ atak jednostki o **4**."
   },
   {
     "id": "s_f6",
@@ -1183,7 +1186,7 @@
     "rarity": 2,
     "fx": "dmgUnit9",
     "trig": "spell",
-    "text": "Zadaj **9** obrażeń jednostce."
+    "text": "Zadaj **9** punktów obrażeń jednostce."
   },
   {
     "id": "s_f7",
@@ -1194,7 +1197,7 @@
     "rarity": 2,
     "fx": "dmgAll7",
     "trig": "spell",
-    "text": "Zadaj WSZYSTKIM **7** obrażeń."
+    "text": "Zadaj WSZYSTKIM **7** punktów obrażeń."
   },
   {
     "id": "s_a1",
@@ -1282,7 +1285,7 @@
     "fx": "coin",
     "trig": "spell",
     "hidden": true,
-    "text": "Dodaje **1** manę w tej turze (dla drugiego gracza)."
+    "text": "Dodaje **1** punkt many w tej turze (dla drugiego gracza)."
   },
   {
     "id": "x_wieza",
@@ -1310,7 +1313,7 @@
     "tags": [],
     "fx": "zmij",
     "trig": "passive",
-    "text": "Za każde zagrane zaklęcie dostaje +1 ataku (na stałe)."
+    "text": "Za każde zagrane zaklęcie ta jednostka dostaje +1 ataku (na stałe)."
   },
   {
     "id": "n_maly_mag",
@@ -1354,7 +1357,7 @@
     "tags": [],
     "trig": "play",
     "todo": false,
-    "text": "Jeżeli masz puste zaklęcie w wieży, uzupełnij je zaklęciem z talii.",
+    "text": "Jeżeli nie masz zaklęcia w wieży, uzupełnij je zaklęciem z talii.",
     "fx": "adept"
   },
   {
@@ -1369,7 +1372,7 @@
     "tags": [],
     "trig": "play",
     "todo": false,
-    "text": "Położenie: przyzwij losową jednostkę o koszcie równym zaklęciu w wieży.",
+    "text": "Położenie: przyzwij losową jednostkę o koszcie równym kosztowi zaklęcia w wieży.",
     "fx": "hazard"
   },
   {
@@ -1384,7 +1387,7 @@
     "tags": [],
     "trig": "passive",
     "todo": false,
-    "text": "Otrzymuje +3 ataku, jeżeli nie masz przygotowanego zaklęcia w wieży.",
+    "text": "Ta jednostka otrzymuje +3 ataku, jeżeli nie masz przygotowanego zaklęcia w wieży.",
     "fx": "niemag"
   },
   {
@@ -1414,7 +1417,7 @@
     "tags": [],
     "trig": "play",
     "todo": false,
-    "text": "Położenie: przyzwij swoją kopię.",
+    "text": "Położenie: przyzwij kopię tej karty.",
     "fx": "zwierciadlo"
   },
   {
@@ -1429,7 +1432,7 @@
     "tags": [],
     "trig": "passive",
     "todo": false,
-    "text": "Moc zaklęć +1 (każde zaklęcie zadaje o 1 więcej).",
+    "text": "Moc zaklęć +1.",
     "fx": "poszukiwacz"
   },
   {
@@ -1444,7 +1447,7 @@
     "tags": [],
     "trig": "passive",
     "todo": false,
-    "text": "Jeżeli jest sama w rzędzie, otrzymuje +2/+2.",
+    "text": "Jeżeli jest sama w rzędzie, otrzymuje +2/2.",
     "fx": "mantykora"
   },
   {
@@ -1474,7 +1477,7 @@
     "tags": [],
     "trig": "play",
     "todo": false,
-    "text": "Położenie: daj wybranej jednostce +3/+3.",
+    "text": "Położenie: daj wybranej jednostce +3/3.",
     "fx": "chimera"
   },
   {
@@ -1489,7 +1492,7 @@
     "tags": [],
     "trig": "passive",
     "todo": false,
-    "text": "Gdy kogoś zabije, dostaje permanentnie +1/+1.",
+    "text": "Gdy ta jednostka kogoś zabije, dostaje permanentnie +1/1.",
     "fx": "pozeracz"
   },
   {
@@ -1505,7 +1508,10 @@
     "trig": "play",
     "todo": false,
     "text": "Położenie: jeżeli masz w ręce anioła, rzuć zagładę.",
-    "fx": "kaplan"
+    "fx": "kaplan",
+    "refs": [
+      "s_f6"
+    ]
   },
   {
     "id": "h_jaskolka",
@@ -1519,7 +1525,7 @@
     "tags": [],
     "trig": "play",
     "todo": false,
-    "text": "Położenie: jeżeli masz w ręce anioła, dostaje +1/+1.",
+    "text": "Położenie: jeżeli masz w ręce anioła, ta jednostka dostaje +1/1.",
     "fx": "jaskolka"
   },
   {
@@ -1637,7 +1643,7 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 1 obrażenie wybranemu wrogowi."
+    "text": "Położenie: zadaj 1 punkt obrażeń wybranemu wrogowi."
   },
   {
     "id": "e_ogien_2",
@@ -1654,7 +1660,7 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 2 obrażenia wybranemu wrogowi."
+    "text": "Położenie: zadaj 2 punkty obrażeń wybranemu wrogowi."
   },
   {
     "id": "e_ogien_3",
@@ -1671,7 +1677,7 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 3 obrażenia wybranemu wrogowi."
+    "text": "Położenie: zadaj 3 punkty obrażeń wybranemu wrogowi."
   },
   {
     "id": "e_ogien_4",
@@ -1688,7 +1694,7 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 4 obrażenia wybranemu wrogowi."
+    "text": "Położenie: zadaj 4 punkty obrażeń wybranemu wrogowi."
   },
   {
     "id": "e_ogien_5",
@@ -1705,7 +1711,7 @@
     "fx": "zyw_ogien",
     "trig": "play",
     "hidden": true,
-    "text": "Położenie: zadaj 5 obrażeń wybranemu wrogowi."
+    "text": "Położenie: zadaj 5 punktów obrażeń wybranemu wrogowi."
   },
   {
     "id": "e_ziemia_1",
@@ -1891,7 +1897,7 @@
     ],
     "fx": "wilk",
     "trig": "passive",
-    "text": "+1 ataku za każdego innego swojego wilka na polu bitwy."
+    "text": "Ta jednostka otrzymuje +1 ataku za każdego innego swojego wilka na polu bitwy."
   },
   {
     "id": "k_przewodnik",
@@ -1906,7 +1912,7 @@
     "moveAny": false,
     "fx": "przewodnik",
     "trig": "passive",
-    "text": "Jeżeli masz na polu 3 Nomadów, otrzymuje +2/+2."
+    "text": "Ta jednostka otrzymuje +3/3 za każdego innego Nomadę w swoim rzędzie."
   },
   {
     "id": "k_kupiec",
@@ -2003,7 +2009,7 @@
     "hidden": true,
     "tchorz": true,
     "fx": "weteranMana1",
-    "text": "Tchórz. Weteran: zyskaj 1 manę."
+    "text": "Tchórz. Weteran: zyskaj 1 punkt many."
   },
   {
     "type": "unit",
@@ -2022,7 +2028,7 @@
     "hidden": true,
     "tchorz": true,
     "fx": "weteranBuff11",
-    "text": "Tchórz. Weteran: daj +1/+1 losowej jednostce."
+    "text": "Tchórz. Weteran: daj +1/1 losowej jednostce."
   },
   {
     "type": "unit",
@@ -2100,7 +2106,7 @@
     "hidden": true,
     "fx": "dmgUnit2",
     "trig": "spell",
-    "text": "Zadaj 2 obrażenia wybranej jednostce."
+    "text": "Zadaj 2 punkty obrażeń wybranej jednostce."
   },
   {
     "type": "unit",
@@ -2116,7 +2122,7 @@
     "atk": 4,
     "hp": 4,
     "fx": "barbLone",
-    "text": "Jeżeli w Twojej początkowej talii nie ma innych jednostek za 4, ma tarczę (pochłania jedno uderzenie, odnawia się co turę), kradzież życia i nieograniczony ruch."
+    "text": "Pasywna. Jeżeli w Twojej początkowej talii nie ma innych jednostek za 4, ma Ochronę (pochłania jedno uderzenie, odnawia się co turę), Kradzież życia i Nieograniczony ruch."
   },
   {
     "type": "unit",
@@ -2130,7 +2136,7 @@
     "atk": 2,
     "hp": 1,
     "fx": "traper",
-    "text": "Położenie: wtasuj 2 pułapki do talii (zadają 2 obrażenia)."
+    "text": "Położenie: wtasuj 2 pułapki do talii (zadają 2 punkty obrażeń)."
   },
   {
     "type": "unit",
@@ -2203,7 +2209,7 @@
     "atk": 2,
     "hp": 3,
     "fx": "druidGaju",
-    "text": "Twoje Drzewa mają +1/+1."
+    "text": "Twoje Drzewa mają +1/1."
   },
   {
     "type": "unit",
@@ -2217,7 +2223,7 @@
     "atk": 2,
     "hp": 2,
     "fx": "tancerz",
-    "text": "Może atakować dwa razy w turze."
+    "text": "Ta jednostka może atakować dwa razy w turze."
   },
   {
     "type": "unit",
@@ -2266,7 +2272,7 @@
     "hp": 4,
     "act": true,
     "fx": "druidPioruna",
-    "text": "Moc specjalna: zadaj 3 obrażenia dowolnej jednostce."
+    "text": "Moc specjalna: zadaj 3 punkty obrażeń dowolnej jednostce."
   },
   {
     "type": "unit",
@@ -2310,7 +2316,7 @@
     "cost": 4,
     "atk": 3,
     "hp": 5,
-    "text": "Drzewo."
+    "text": ""
   },
   {
     "type": "unit",
@@ -2369,7 +2375,7 @@
     "atk": 1,
     "hp": 1,
     "fx": "kransoluDef",
-    "text": "Na rzędzie obrony dostaje +5/+5."
+    "text": "Gdy znajduje się w rzędzie obrony, otrzymuje +5/5."
   },
   {
     "type": "unit",
@@ -2415,7 +2421,10 @@
     ],
     "fx": "zaglada",
     "trig": "play",
-    "text": "Położenie: rzuca zagładę raz za każdy unikatowy koszt wcześniej zagranego zaklęcia."
+    "text": "Położenie: ta jednostka rzuca zagładę raz za każdy unikatowy koszt wcześniej zagranego zaklęcia.",
+    "refs": [
+      "s_f6"
+    ]
   },
   {
     "id": "s_w1",
@@ -2426,7 +2435,7 @@
     "rarity": 2,
     "fx": "waterRow",
     "trig": "spell",
-    "text": "Połóż efekt wody na wybrane pole ofensywy lub wsparcia. Jednostki w rzędzie dostają -1/-1 (Wodnik: +1/+1)."
+    "text": "Połóż sztorm na wybrany rząd ofensywy lub wsparcia. Jednostki w rzędzie dostają -1/-1 (Wodnik: +1/1)."
   },
   {
     "id": "s_w7",
@@ -2437,7 +2446,7 @@
     "rarity": 2,
     "fx": "floodAll",
     "trig": "spell",
-    "text": "Zrób sztorm. Jednostki dostają -1/-1 (Wodnik: +1/+1)."
+    "text": "Połóż sztorm na wszystkie rzędy. Jednostki dostają -1/-1 (Wodnik: +1/1)."
   },
   {
     "id": "s_f3",
@@ -2448,7 +2457,7 @@
     "rarity": 2,
     "fx": "fireRow",
     "trig": "spell",
-    "text": "Podpal rząd. Na początku każdej tury (po regeneracji) jednostki w tym rzędzie biorą 2 obrażenia."
+    "text": "Podpal rząd. Na początku każdej tury (po regeneracji) jednostki w tym rzędzie biorą 2 punkty obrażeń."
   },
   {
     "id": "s_a2",
@@ -2476,7 +2485,7 @@
     "fx": "przeklety",
     "trig": "revive",
     "todo": false,
-    "text": "Po wskrzeszeniu dostaje na stałe +1/+1."
+    "text": "Po wskrzeszeniu ta jednostka dostaje na stałe +1/1."
   },
   {
     "id": "b_profesor",
@@ -2493,7 +2502,7 @@
     "fx": "profesor",
     "trig": "play",
     "todo": false,
-    "text": "Położenie: aktywuje Przeładowanie do końca gry."
+    "text": "Położenie: ta jednostka aktywuje Przeładowanie do końca gry."
   },
   {
     "id": "s_w8",

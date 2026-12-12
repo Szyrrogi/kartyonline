@@ -37,14 +37,14 @@ const wallEdgeRow = (wallOwner) => (wallOwner === 0 ? 0 : ROWS - 1);
 
 function anyUnit(st, uid) { const u = st.units[uid]; if (!u || isTower(u)) fail('Brak takiej jednostki'); return u; }
 function ownUnit(st, seat, uid) { const u = anyUnit(st, uid); if (u.owner !== seat) fail('To nie jest Twoja jednostka'); return u; }
-// Cel obrażeń z karty: jednostka dowolna albo wrogi mur. Własnego muru nie da się zranić.
+// Cel punktów obrażeń z karty: jednostka dowolna albo wrogi mur. Własnego muru nie da się zranić.
 function damageTarget(st, seat, uid) {
   const u = st.units[uid];
-  if (u && isTower(u)) { if (u.owner === seat) fail('Nie możesz zadawać obrażeń własnemu murowi'); return u; }
+  if (u && isTower(u)) { if (u.owner === seat) fail('Nie możesz zadawać punktów obrażeń własnemu murowi'); return u; }
   return anyUnit(st, uid);
 }
 function enemyUnit(st, seat, uid) { const u = anyUnit(st, uid); if (u.owner === seat) fail('Cel musi być wrogiem'); return u; }
-// Wróg: jednostka albo mur wroga (dla kart zadających obrażenia).
+// Wróg: jednostka albo mur wroga (dla kart zadających punkty obrażeń).
 function enemyTarget(st, seat, uid) { const u = damageTarget(st, seat, uid); if (u.owner === seat) fail('Cel musi być wrogiem'); return u; }
 function friendUnit(st, seat, uid) { const u = anyUnit(st, uid); if (u.owner !== seat) fail('Cel musi być Twoją jednostką'); return u; }
 function checkAct(u) {
@@ -122,7 +122,7 @@ function summonAt(st, seat, inst, row, ev, strict = false) {
   else { for (let i = 0; i < ROWS; i++) if (ok(i)) { r = i; break; } }
   if (r == null) return null;
   const u = mkUnit(st, inst, seat, r);
-  if (inst.fromGy && DB[inst.cid].fx === 'przeklety') { u.permA += 1; u.permH += 1; } // Przeklęty Pirat: po wskrzeszeniu +1/+1 na stałe
+  if (inst.fromGy && DB[inst.cid].fx === 'przeklety') { u.permA += 1; u.permH += 1; } // Przeklęty Pirat: po wskrzeszeniu +1/1 na stałe
   if (ev) ev.push({ k: 'summon', uid: u.uid, cid: u.cid, seat });
   return u;
 }
@@ -146,7 +146,7 @@ function drawCards(st, seat, n, ev) {
   }
 }
 
-// Pułapka po dobraniu zadaje 2 obrażenia losowej wrogiej jednostce (bez muru).
+// Pułapka po dobraniu zadaje 2 punkty obrażeń losowej wrogiej jednostce (bez muru).
 function triggerTrap(st, seat, inst, ev) {
   const p = st.players[seat];
   p.gy.push(inst);
@@ -242,7 +242,7 @@ function stats(st, u) {
     case 'nomadzi': { const n = count(x => DB[x.cid].faction === 'nomad'); bonA += 2 * n; bonH += 2 * n; break; }
     case 'sokol': { const n = count(x => x.cid === u.cid); bonA += 2 * n; break; }
     case 'wilk': { bonA += count(x => x.owner === seat && x.cid === u.cid); break; } // +1 za każdego innego własnego wilka
-    case 'przewodnik': if (all.filter(x => x.owner === seat && DB[x.cid].faction === 'nomad').length >= 3) { bonA += 2; bonH += 2; } break;
+    case 'przewodnik': { const n = count(x => x.owner === seat && x.row === row && DB[x.cid].faction === 'nomad'); bonA += 3 * n; bonH += 3 * n; break; } // +3/3 za każdego innego Nomadę w swoim rzędzie
     case 'krasnalHome': if (HOME_ROWS[seat].includes(row)) { bonA += 1; bonH += 1; } break;
     case 'asasyn': if (HOME_ROWS[1 - seat].includes(row)) { bonA += 1; bonH += 1; } break;
     case 'wsparcie': if (ROW_TYPES[row] === 'sup') res.ranged = true; break;
@@ -267,7 +267,7 @@ function stats(st, u) {
 
   let hpMax = baseHp + u.permH + u.eotH + bonH;
   let atk = c.atk + u.permA + u.eotA + bonA;
-  if (st.weather[row] && st.weather[row].includes('water')) { const d = c.wodnik ? 1 : -1; atk += d; hpMax += d; } // woda: -1/-1 (Wodnik: +1/+1)
+  if (st.weather[row] && st.weather[row].includes('water')) { const d = c.wodnik ? 1 : -1; atk += d; hpMax += d; } // woda: -1/-1 (Wodnik: +1/1)
   if (c.fx === 'dzin') atk = (hpMax - u.dmg) + u.permA + u.eotA;
   res.range = (res.ranged ? 2 : 1) + (c.fx === 'zasieg' ? 1 : 0);
   res.atk = Math.max(0, atk);
@@ -287,11 +287,11 @@ function taktykOn(st, seat) {
   return allUnits(st).some(x => x.owner === seat && DB[x.cid].fx === 'taktyk');
 }
 
-// ---------- zadawanie obrażeń ----------
+// ---------- zadawanie punktów obrażeń ----------
 function dealDamage(st, uid, n, opts, ev) {
   const u = st.units[uid];
   if (!u || n <= 0) return 0;
-  if (isTower(u)) { // mur: obrażenia zmniejszają punkty muru właściciela
+  if (isTower(u)) { // mur: punkty obrażeń zmniejszają punkty muru właściciela
     const w = st.players[u.owner];
     const take = Math.min(n, Math.max(0, w.wall));
     w.wall -= take;
@@ -310,7 +310,7 @@ function dealDamage(st, uid, n, opts, ev) {
   return d;
 }
 
-// Weteran: efekt po śmierci. Dobór karty od razu, obrażenia – wybiera właściciel (kolejka).
+// Weteran: efekt po śmierci. Dobór karty od razu, punkty obrażeń – wybiera właściciel (kolejka).
 function removeDead(st, ev) {
   for (let guard = 0; guard < 50; guard++) {
     const dead = allUnits(st).filter(u => !isTower(u) && stats(st, u).cur <= 0);
@@ -357,14 +357,14 @@ function processDeathQueue(st) {
   if (!st.deathQueue.length) return;
   const d = st.deathQueue.shift();
   st.pending = { kind: 'death', seat: d.seat, dmg: d.dmg, defenders: [] };
-  log(st, `Weteran ${st.players[d.seat].name} wybiera cel (${d.dmg} obrażeń)`);
+  log(st, `Weteran ${st.players[d.seat].name} wybiera cel (${d.dmg} ${RULES.obrazenia(d.dmg)})`);
 }
 function pickTarget(st, seat, uid, ev) {
   if (st.pending && st.pending.kind === 'elem' && st.pending.seat === seat) {
     const pe = st.pending;
     if (!pe.cands.includes(uid)) fail('Nie możesz wybrać tego celu');
     const t = anyUnit(st, uid);
-    if (pe.el === 'ogien') { dealDamage(st, t.uid, pe.x, {}, ev); log(st, `Żywiołak ognia: ${DB[t.cid].name} dostaje ${pe.x} obrażeń`); }
+    if (pe.el === 'ogien') { dealDamage(st, t.uid, pe.x, {}, ev); log(st, `Żywiołak ognia: ${DB[t.cid].name} dostaje ${pe.x} ${RULES.obrazenia(pe.x)}`); }
     else { bounceToHand(st, t, ev); log(st, `Żywiołak powietrza: ${DB[t.cid].name} wraca do ręki`); }
     st.pending = null;
     return;
@@ -372,7 +372,7 @@ function pickTarget(st, seat, uid, ev) {
   if (!st.pending || st.pending.kind !== 'death' || st.pending.seat !== seat) fail('Nie wybierasz teraz celu');
   const t = anyUnit(st, uid);
   dealDamage(st, t.uid, st.pending.dmg, {}, ev);
-  log(st, `Weteran: ${DB[t.cid].name} dostaje ${st.pending.dmg} obrażeń`);
+  log(st, `Weteran: ${DB[t.cid].name} dostaje ${st.pending.dmg} ${RULES.obrazenia(st.pending.dmg)}`);
   st.pending = null;
 }
 
@@ -456,7 +456,7 @@ function beginTurn(st, ev) {
       for (const uid of [...st.rows[r].units]) dealDamage(st, uid, 2, {}, ev);
     }
   }
-  // Kamikaze (arkusz): na początku tury swojego właściciela zadaje 3 obrażenia w swoim rzędzie i w rzędzie przed sobą.
+  // Kamikaze (arkusz): na początku tury swojego właściciela zadaje 3 punkty obrażeń w swoim rzędzie i w rzędzie przed sobą.
   for (const u of [...unitsOf(st, s)]) {
     if (DB[u.cid].fx !== 'kamikaze') continue;
     for (const r of [u.row, frontRow(s, u.row)]) {
@@ -594,7 +594,7 @@ function setElemPending(st, seat, el, x, cands) {
     return;
   }
   st.pending = { kind: 'elem', seat, el, x, cands: cands.map(v => v.uid) };
-  log(st, `${st.players[seat].name} wybiera cel żywiołaka (${el === 'ogien' ? x + ' obrażeń' : 'cofnięcie'})`);
+  log(st, `${st.players[seat].name} wybiera cel żywiołaka (${el === 'ogien' ? x + ' ' + RULES.obrazenia(x) : 'cofnięcie'})`);
 }
 // Efekt "Położenie" żywiołaka.
 function elemArrive(st, seat, u, x, ev) {
@@ -646,7 +646,7 @@ function spellPower(st, seat) {
     + 4 * all.filter(u => DB[u.cid].fx === 'mocAniola').length
     + 2 * all.filter(u => DB[u.cid].fx === 'drzewoWiedzy').length;
 }
-// Zagłada (Kapłan): poziom rośnie przy każdym rzuceniu; k ciosów po k obrażeń w losowe jednostki wroga.
+// Zagłada (Kapłan): poziom rośnie przy każdym rzuceniu; k ciosów po k punktów obrażeń w losowe jednostki wroga.
 function zaglada(st, seat, ev) {
   const o = st.players[1 - seat];
   o.zaglada = (o.zaglada || 0) + 1;
@@ -780,7 +780,7 @@ function runFx(st, seat, fx, ctx, ev) {
       while (p.hand.length < o.hand.length && p.hand.length < HAND_MAX && p.deck.length) drawCards(st, seat, 1, ev);
       break;
     case 'zywiol1': summonElemental(st, seat, 1, null, srcRow(st, ctx), ev); break;
-    case 'hazard': { // Hazardzista: przyzywa losową jednostkę o koszcie równym zaklęciu w wieży
+    case 'hazard': { // Hazardzista: przyzywa losową jednostkę o koszcie równym kosztowi zaklęcia w wieży
       const inst = towerInst(st, seat);
       if (!inst) break;
       const pick = randomUnitOfCost(st, DB[inst.cid].cost);
@@ -791,14 +791,14 @@ function runFx(st, seat, fx, ctx, ev) {
       for (let i = 0; i < 4; i++) summonAt(st, seat, { iid: st.nextIid++, cid: 'c_szczur' }, srcRow(st, ctx), ev, false);
       break;
     case 'chimera': { const u = friendUnit(st, seat, t.uid); u.permA += 3; u.permH += 3; break; }
-    case 'jaskolka': { // Jaskółka: jeśli masz w ręce anioła, dostaje +1/+1
+    case 'jaskolka': { // Jaskółka: jeśli masz w ręce anioła, dostaje +1/1
       const u0 = ctx.uid != null ? st.units[ctx.uid] : null;
       if (u0 && p.hand.some(i => i.cid === 'h_aniol' || i.cid === 'h_archaniol')) { u0.permA += 1; u0.permH += 1; }
       break;
     }
     case 'kaplan': if (p.hand.some(i => i.cid === 'h_aniol' || i.cid === 'h_archaniol')) zaglada(st, seat, ev); break;
     case 'adept': refillTower(st, seat); break;
-    case 'zwierciadlo': { // Zwierciadlany Strażnik: przyzywa swoją kopię
+    case 'zwierciadlo': { // Zwierciadlany Strażnik: przyzywa kopię tej karty
       const u0 = ctx.uid != null ? st.units[ctx.uid] : null;
       if (u0) summonAt(st, seat, { iid: st.nextIid++, cid: u0.cid }, u0.row, ev, false);
       break;
@@ -1034,9 +1034,9 @@ function attack(st, seat, uid, target, ev) {
   if (DB[a.cid].fx === 'tancerz' && !a.drugiCios) a.drugiCios = true; else a.used = true;
 }
 
-// Atak grupowy: obrońca wybiera kolejność, a obrażenia idą w tej kolejności z przelewem nadmiaru.
-// Atak grupowy: kilku atakujących uderza w jeden cel. Obrażenia atakujących sumują się w cel.
-// Cel kontratakuje swoim atakiem: obrażenia idą na atakujących w kolejności wybranej przez
+// Atak grupowy: obrońca wybiera kolejność, a punkty obrażeń idą w tej kolejności z przelewem nadmiaru.
+// Atak grupowy: kilku atakujących uderza w jeden cel. Punkty punktów obrażeń atakujących sumują się w cel.
+// Cel kontratakuje swoim atakiem: punkty obrażeń idą na atakujących w kolejności wybranej przez
 // obrońcę (przeciwnika), nadmiar przechodzi na kolejnych. Gdy kolejność nie zmienia wyniku,
 // okno wyboru jest pomijane.
 function group(st, seat, uids, targetUid, ev) {
@@ -1063,7 +1063,7 @@ function group(st, seat, uids, targetUid, ev) {
   const total = attackers.reduce((sum, a) => sum + stats(st, a).atk, 0);
   const counter = stats(st, t).atk;
   const outcomes = new Set(permutations(melee).map(p => JSON.stringify(simulateCounter(st, p, counter))));
-  log(st, `Atak grupowy (${ids.length}) na ${DB[t.cid].name}: ${total} obrażeń`);
+  log(st, `Atak grupowy (${ids.length}) na ${DB[t.cid].name}: ${total} ${RULES.obrazenia(total)}`);
   if (outcomes.size <= 1) {
     resolveGroup(st, melee, t.uid, ev, ids);
   } else {
@@ -1081,7 +1081,7 @@ function permutations(arr) {
   return out;
 }
 
-// Ile obrażeń dostanie każdy atakujący przy danej kolejności kontrataku (bez zmian stanu).
+// Ile punktów obrażeń dostanie każdy atakujący przy danej kolejności kontrataku (bez zmian stanu).
 function simulateCounter(st, order, pool) {
   let rem = pool;
   const res = {};
@@ -1106,11 +1106,11 @@ function order(st, seat, list, ev) {
 
 function resolveGroup(st, order, targetUid, ev, allIds) {
   const t = st.units[targetUid];
-  const pool = t ? stats(st, t).atk : 0;                 // kontratak celu (liczony przed obrażeniami)
+  const pool = t ? stats(st, t).atk : 0;                 // kontratak celu (liczony przed punktami punktów obrażeń)
   const everyone = allIds || order;
   const hits = everyone.map(id => ({ id, n: st.units[id] ? stats(st, st.units[id]).atk : 0, ranged: st.units[id] ? stats(st, st.units[id]).ranged : false }));
   st.pending = null;
-  // kontratak: obrażenia celu idą na atakujących w kolejności, nadmiar przechodzi dalej
+  // kontratak: punkty obrażeń celu idą na atakujących w kolejności, nadmiar przechodzi dalej
   let rem = pool;
   for (const id of order) {
     if (rem <= 0) break;
@@ -1164,11 +1164,11 @@ function gyRevive(st, seat, idx, row, ev) {
   const inst = p.gy[idx];
   const def = inst ? DB[inst.cid] : null;
   if (!def || def.fx !== 'karma') fail('Tylko Karmę można wskrzesić z cmentarza');
-  payCoins(p, 2);
+  payMana(p, 2);
   p.gy = p.gy.filter(x => x !== inst);
   inst.fromGy = true;
   summonAt(st, seat, inst, row, ev, true);
-  log(st, `${p.name} wskrzesza Karmę za 2 many`);
+  log(st, `${p.name} wskrzesza Karmę za 2 punkty many`);
 }
 
 const POWER_COSTS = [4, 7];
@@ -1182,7 +1182,7 @@ function power(st, seat) {
   payMana(p, cost);
   p.wall += 10;
   p.powerStage += 1;
-  log(st, `${p.name} wzmacnia mur o 10 (${cost} many)`);
+  log(st, `${p.name} wzmacnia mur o 10 (${cost} ${RULES.manyPunkty(cost)})`);
 }
 
 function surrender(st, seat) {
