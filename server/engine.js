@@ -399,11 +399,7 @@ function removeDeadOnce(st, ev, dead) {
     if (ev) ev.push({ k: 'die', uid: u.uid, cid: u.cid, seat: u.owner });
     log(st, `Ginie: ${def.name}`);
     const fx = def.fx;
-    if (fx === 'weteranDraw1') drawCards(st, u.owner, 1, ev);
-    if (fx === 'weteranDmg2') { st.deathQueue = st.deathQueue || []; st.deathQueue.push({ seat: u.owner, dmg: 2 }); }
-    if (fx === 'weteranMana1') owner.mana += 1;
-    if (fx === 'weteranCoin1') owner.coins = (owner.coins || 0) + 1;
-    if (fx === 'weteranPajak') summonAt(st, u.owner, mkInst(st, 'c_pajak'), row, ev, false);
+    if (def.trig === 'death') weteranFx(st, u.owner, fx, row, ev);
     if (u.cid === 'c_szczur') st.ratDeaths = (st.ratDeaths || 0) + 1;
     if (fx === 'feniks') { // Feniks składa jajo na swoim miejscu; wykluje się po dwóch turach
       const before = new Set(st.rows[row].units);
@@ -411,14 +407,24 @@ function removeDeadOnce(st, ev, dead) {
       const egg = st.rows[row].units.map(id => st.units[id]).find(x => x && !before.has(x.uid));
       if (egg) egg.hatch = 2;
     }
-    if (fx === 'weteranBuff11') {
-      const own = allUnits(st).filter(x => x.owner === u.owner && !isTower(x));
-      if (own.length) { const v = own[Math.floor(rand(st) * own.length)]; v.permA += 1; v.permH += 1; }
-    }
-    if (fx === 'druidZwierze') {
-      const pool = Object.values(DB).filter(c => c.type === 'unit' && CARD_OK(c) && (c.tags || []).includes('Zwierzę') && c.cost <= 3);
-      if (pool.length) summonAt(st, u.owner, mkInst(st, pool[Math.floor(rand(st) * pool.length)].id), row, ev, false);
-    }
+  }
+}
+// Efekt Weterana (po śmierci jednostki albo z Echa Weterana).
+function weteranFx(st, seat, fx, row, ev) {
+  const owner = st.players[seat];
+  if (fx === 'weteranDraw1') drawCards(st, seat, 1, ev);
+  if (fx === 'weteranDmg2') { st.deathQueue = st.deathQueue || []; st.deathQueue.push({ seat, dmg: 2 }); }
+  if (fx === 'weteranMana1') owner.mana += 1;
+  if (fx === 'weteranCoin1') owner.coins = (owner.coins || 0) + 1;
+  if (fx === 'weteranPajak') summonAt(st, seat, mkInst(st, 'c_pajak'), row, ev, false);
+  if (fx === 'weteranRok') summonAt(st, seat, mkInst(st, 'n_rok'), row, ev, false);
+  if (fx === 'weteranBuff11') {
+    const own = allUnits(st).filter(x => x.owner === seat && !isTower(x));
+    if (own.length) { const v = own[Math.floor(rand(st) * own.length)]; v.permA += 1; v.permH += 1; }
+  }
+  if (fx === 'druidZwierze') {
+    const pool = Object.values(DB).filter(c => c.type === 'unit' && CARD_OK(c) && (c.tags || []).includes('Zwierzę') && c.cost <= 3);
+    if (pool.length) summonAt(st, seat, mkInst(st, pool[Math.floor(rand(st) * pool.length)].id), row, ev, false);
   }
 }
 // Jeśli nie ma oczekującej decyzji, właściciel zmarłego Weterana wybiera cel.
@@ -601,6 +607,7 @@ function retreatTchorz(st, seat) {
 
 function endTurn(st, seat, ev) {
   for (const u of allUnits(st)) { u.eotA = 0; u.eotH = 0; u.doubleDmg = false; u.dmg = 0; u.tarczaUsed = false; } // regeneracja na końcu tury (jak w MtG)
+  for (const u of allUnits(st)) if (u.doomEot) { u.dmg = 99999; log(st, `${DB[u.cid].name} spala się (Ognisty Zryw)`); }
   for (const u of unitsOf(st, seat)) if (DB[u.cid].fx === 'energomanta' && st.units[u.uid]) castTowerRandom(st, seat, ev);
   for (const u of unitsOf(st, seat)) {
     if (DB[u.cid].ruch && !u.sick && u.moves === 0) { u.dmg = 99999; log(st, `${DB[u.cid].name} nie ruszyła się i ginie`); }
@@ -1045,10 +1052,10 @@ function runFx(st, seat, fx, ctx, ev) {
     case 'chimera': { const u = friendUnit(st, seat, t.uid); u.permA += 3; u.permH += 3; break; }
     case 'jaskolka': { // Jaskółka: jeśli masz w ręce anioła, dostaje +1/+1
       const u0 = ctx.uid != null ? st.units[ctx.uid] : null;
-      if (u0 && p.hand.some(i => i.cid === 'h_aniol' || i.cid === 'h_archaniol')) { u0.permA += 1; u0.permH += 1; }
+      if (u0 && p.hand.some(i => (DB[i.cid].tags || []).includes('Anioł'))) { u0.permA += 1; u0.permH += 1; }
       break;
     }
-    case 'kaplan': if (p.hand.some(i => i.cid === 'h_aniol' || i.cid === 'h_archaniol')) zaglada(st, seat, ev); break;
+    case 'kaplan': if (p.hand.some(i => (DB[i.cid].tags || []).includes('Anioł'))) zaglada(st, seat, ev); break;
     case 'adept': refillTower(st, seat); break;
     case 'zwierciadlo': { // Zwierciadlany Strażnik: przyzywa kopię tej karty
       const u0 = ctx.uid != null ? st.units[ctx.uid] : null;
@@ -1119,6 +1126,14 @@ function runFx(st, seat, fx, ctx, ev) {
       break;
     }
     case 'atk4': anyUnit(st, t.uid).permA += 3 + spellPower(st, seat); break; // Berserkerski Żar
+    case 'zrywEot': { const u = friendUnit(st, seat, t.uid); const k = 3 + spellPower(st, seat); u.eotA += k; u.eotH += k; u.doomEot = true; break; } // Ognisty Zryw
+    case 'weteranEcho': { // Echo Weterana
+      const u = friendUnit(st, seat, t.uid);
+      const d = eff(u);
+      if (d.trig !== 'death') fail('Wybierz swoją jednostkę z Weteranem');
+      weteranFx(st, seat, d.fx, u.row, ev);
+      break;
+    }
     case 'dmgAll7': for (const u of allUnits(st)) dealDamage(st, u.uid, 7 + spellPower(st, seat), {}, ev); break;
     case 'extraMove': friendUnit(st, seat, t.uid).moveAllow += 1; break;
     case 'zablokuj': enemyUnit(st, seat, t.uid).silenced = true; break;

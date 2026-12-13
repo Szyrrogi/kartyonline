@@ -340,7 +340,8 @@
     "tags": [],
     "text": "Weteran: zyskaj 1 monetę.",
     "fx": "weteranCoin1",
-    "trig": "death"
+    "trig": "death",
+    "nowe": true
   },
   {
     "id": "h_cofacz",
@@ -645,7 +646,8 @@
     "trig": "play",
     "refs": [
       "c_jajo_pajaka"
-    ]
+    ],
+    "nowe": true
   },
   {
     "id": "c_duch",
@@ -2597,21 +2599,6 @@
     "nowe": true
   },
   {
-    "id": "c_mscisciel",
-    "name": "Mściwy Duch",
-    "type": "unit",
-    "faction": "necro",
-    "cost": 3,
-    "atk": 2,
-    "hp": 2,
-    "rarity": 2,
-    "tags": [],
-    "fx": "posag",
-    "trig": "passive",
-    "text": "Gdy ta karta zostanie odrzucona, przyzwij ją na pole bitwy.",
-    "nowe": true
-  },
-  {
     "id": "s_w_przyplyw",
     "name": "Przypływ Mocy",
     "type": "spell",
@@ -2737,7 +2724,9 @@
     "atk": 5,
     "hp": 5,
     "rarity": 3,
-    "tags": [],
+    "tags": [
+      "Anioł"
+    ],
     "fx": "chaosSpells",
     "trig": "play",
     "text": "Położenie: rzuć losowe zaklęcie w losowy cel za każde zaklęcie zagrane przez Ciebie w tej grze.",
@@ -2752,7 +2741,9 @@
     "atk": 5,
     "hp": 5,
     "rarity": 3,
-    "tags": [],
+    "tags": [
+      "Anioł"
+    ],
     "fx": "raiseWeterans",
     "trig": "play",
     "text": "Położenie: wskrześ każdą swoją jednostkę z Weteranem, która zginęła w tej grze.",
@@ -2789,6 +2780,64 @@
     "refs": [
       "c_szczur"
     ],
+    "nowe": true
+  },
+  {
+    "id": "n_jajo_roka",
+    "name": "Jajo Roka",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 2,
+    "atk": 0,
+    "hp": 3,
+    "rarity": 1,
+    "tags": [],
+    "tchorz": true,
+    "fx": "weteranRok",
+    "trig": "death",
+    "text": "Tchórz. Weteran: przyzwij Roka 4/4.",
+    "refs": [
+      "n_rok"
+    ],
+    "nowe": true
+  },
+  {
+    "id": "n_rok",
+    "name": "Rok",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 4,
+    "atk": 4,
+    "hp": 4,
+    "rarity": 1,
+    "hidden": true,
+    "tags": [
+      "Token"
+    ],
+    "text": ""
+  },
+  {
+    "id": "s_f_zryw",
+    "name": "Ognisty Zryw",
+    "type": "spell",
+    "school": "fire",
+    "cost": 1,
+    "rarity": 1,
+    "trig": "spell",
+    "fx": "zrywEot",
+    "text": "Daj wybranej przyjaznej jednostce +**3**/+**3**. Na końcu tury ta jednostka ginie.",
+    "nowe": true
+  },
+  {
+    "id": "s_e_echo",
+    "name": "Echo Weterana",
+    "type": "spell",
+    "school": "earth",
+    "cost": 2,
+    "rarity": 2,
+    "trig": "spell",
+    "fx": "weteranEcho",
+    "text": "Uruchom efekt Weterana wybranej przyjaznej jednostki (jednostka nie ginie).",
     "nowe": true
   }
 ]

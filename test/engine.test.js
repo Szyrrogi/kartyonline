@@ -1470,14 +1470,14 @@ test('New: Kraken Wodnik 3 in a storm, Bosman with 4 coins, Szczurołap counts d
   assert.equal(stats(st, st.units[sl.uid]).atk, 2);
 });
 
-test('New: Grabarz draws on discard; Mściwy Duch returns when discarded; Głodny Upiór discards 2', () => {
+test('New: Grabarz draws on discard; Posąg returns when discarded; Głodny Upiór discards 2', () => {
   let st = started();
   const p = st.active;
   put(st, 'c_grabarz', p, homeRow(p));
-  st.players[p].hand = [{ iid: st.nextIid++, cid: 'c_mscisciel' }]; // odrzuci Ducha, Grabarz dobierze, potem odrzuci dobraną
+  st.players[p].hand = [{ iid: st.nextIid++, cid: 'c_posag' }]; // odrzuci Posąg, Grabarz dobierze, potem odrzuci dobraną
   const deck0 = st.players[p].deck.length;
   st = playCard(st, p, 'c_upior_glodny', { row: homeRow(p), t: {} }).state;
-  assert.ok(Object.values(st.units).some(u => u.cid === 'c_mscisciel' && u.owner === p), 'Mściwy Duch wrócił na planszę');
+  assert.ok(Object.values(st.units).some(u => u.cid === 'c_posag' && u.owner === p), 'Posąg wrócił na planszę');
   assert.equal(st.players[p].deck.length, deck0 - 2, 'Grabarz: 2 dobrania');
 });
 
@@ -1554,8 +1554,45 @@ test('New: Wódz Poległych raises own Weteran units; Arcymag Chaosu casts a spe
 });
 
 test('New cards are marked as nowe; Kapitan Piratów has no Wodnik', () => {
-  const ids = ['n_kraken', 's_f_ofiara', 'c_upior_glodny', 'c_zlodziej_cieni', 'c_grabarz', 'c_mscisciel', 's_w_przyplyw', 's_e_wymiana',
+  const ids = ['n_kraken', 's_f_ofiara', 'c_upior_glodny', 'c_zlodziej_cieni', 'c_grabarz', 's_w_przyplyw', 's_e_wymiana',
     'n_skrytobojca', 's_a_rabunek', 'n_panda', 'n_bosman', 'n_majtek', 'n_przemytnik', 'n_arcymag_chaosu', 'n_wodz_poleglych', 'n_szczurolap', 'n_hodowca'];
   for (const id of ids) assert.equal(DB[id].nowe, true, id);
   assert.ok(!DB.n_kapitan.wodnik);
+});
+
+test('New: Jajo Roka summons a 4/4 Rok; Ognisty Zryw buffs then kills at end of turn; Echo Weterana triggers Weteran', () => {
+  let st = started();
+  const p = st.active;
+  const egg = put(st, 'n_jajo_roka', p, homeRow(p));
+  egg.dmg = 99;
+  st = tick(st, p);
+  const rok = Object.values(st.units).find(u => u.cid === 'n_rok');
+  assert.ok(rok && rok.owner === p);
+  assert.equal(stats(st, rok).atk, 4);
+  st = playCard(st, p, 's_f_zryw', { t: { uid: rok.uid } }).state;
+  assert.equal(stats(st, st.units[rok.uid]).atk, 7);
+  st = act(st, p, { type: 'end' }).state;
+  assert.equal(st.units[rok.uid], undefined, 'Rok spłonął na końcu tury');
+  st = started();
+  const q = st.active;
+  const ch = put(st, 'h_chlop', q, homeRow(q));
+  const c0 = st.players[q].coins || 0;
+  st = playCard(st, q, 's_e_echo', { t: { uid: ch.uid } }).state;
+  assert.equal(st.players[q].coins, c0 + 1);
+  assert.ok(st.units[ch.uid], 'Chłop żyje');
+  const other = put(st, 'd_duzy', q, homeRow(q));
+  st.players[q].hand.unshift({ iid: st.nextIid++, cid: 's_e_echo' });
+  assert.equal(applyAction(st, q, { type: 'play', h: 0, t: { uid: other.uid } }).ok, false);
+});
+
+test('New: Wódz Poległych and Arcymag Chaosu count as angels; Pająk and Chłop are nowe; Mściwy Duch is gone', () => {
+  assert.ok(DB.n_wodz_poleglych.tags.includes('Anioł') && DB.n_arcymag_chaosu.tags.includes('Anioł'));
+  assert.ok(DB.c_pajak.nowe && DB.h_chlop.nowe && DB.n_jajo_roka.nowe && DB.s_f_zryw.nowe && DB.s_e_echo.nowe);
+  assert.equal(DB.c_mscisciel, undefined);
+  let st = started();
+  const p = st.active;
+  st.players[p].hand = [{ iid: st.nextIid++, cid: 'n_wodz_poleglych' }];
+  st = playCard(st, p, 'h_jaskolka', { row: homeRow(p), t: {} }).state;
+  const j = Object.values(st.units).find(u => u.cid === 'h_jaskolka');
+  assert.equal(j.permA, 1, 'Jaskółka widzi anioła w ręce');
 });

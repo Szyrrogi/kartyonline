@@ -91,7 +91,8 @@
       case 'hpEot3': case 'bounceAny': case 'atk4': case 'doubleDmg':
         return [{ type: 'unit', side: 'any' }];
       case 'evolve': return [{ type: 'unit', side: 'any' }];
-      case 'shield': case 'extraMove': case 'sacrifice': case 'hpEot4Friend': case 'plus4atk': case 'chimera':
+      case 'weteranEcho': return [{ type: 'unit', side: 'friend', weteran: true }];
+      case 'shield': case 'extraMove': case 'sacrifice': case 'hpEot4Friend': case 'plus4atk': case 'chimera': case 'zrywEot':
         return [{ type: 'unit', side: 'friend' }];
       case 'bounceFriend': return [{ type: 'unit', side: 'friend', optional: true }];
       case 'moveFriend': return [{ type: 'unit', side: 'any' }, { type: 'row', moveTo: true }];
@@ -147,6 +148,7 @@
     if (step.side === 'friend' && u.owner !== seat) return false;
     if (step.ranged && !u.ranged) return false;
     if (step.tag && !((C.DB[u.cid] && C.DB[u.cid].tags) || []).includes(step.tag)) return false;
+    if (step.weteran && (u.silenced || !C.DB[u.cid] || C.DB[u.cid].trig !== 'death')) return false;
     if (u.ukryty && u.owner !== seat) return false; // Ukrycie: wroga ukryta jednostka nie jest celem
     if (build && build.t.uids && build.t.uids.includes(u.uid)) return false;
     return true;
