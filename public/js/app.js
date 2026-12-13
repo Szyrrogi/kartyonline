@@ -181,6 +181,7 @@
       el('div', { class: 'cost', text: String(opts.cost != null ? opts.cost : c.cost) }),
       opts.count != null ? el('div', { class: 'count', text: '×' + opts.count }) : null,
       window.Art.artNode(c, 'art'),
+      opts.lvl > 1 ? el('div', { class: 'lvl-badge', text: `Żywiołak za ${opts.lvl}` }) : null,
       el('div', { class: 'name fit', text: c.name }),
       el('div', { class: 'kind', text: kind }),
       opts.small ? null : el('div', { class: 'text fit' }, el('span', {}, rich(c.text, opts.sp))),

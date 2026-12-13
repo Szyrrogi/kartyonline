@@ -92,6 +92,16 @@
         return [{ type: 'unit', side: 'any' }];
       case 'evolve': return [{ type: 'unit', side: 'any' }];
       case 'weteranEcho': return [{ type: 'unit', side: 'friend', weteran: true }];
+      case 'summonCopies': return [{ type: 'unit', side: 'friend', maxCost: 5 }];
+      case 'shuffleCopies': return [{ type: 'unit', side: 'any' }];
+      case 'treser': return isUnit ? [{ type: 'unit', side: 'friend', tag: 'Zwierzę', maxCost: 3, optional: true }] : [];
+      case 'zaklinaczBestii': return isUnit ? [{ type: 'unit', side: 'friend', tag: 'Zwierzę', optional: true }] : [];
+      case 'kanibal': return isUnit ? [{ type: 'unit', side: 'friend', optional: true }] : [];
+      case 'panZywiolow': return isUnit ? [{ type: 'unit', side: 'friend', tag: 'Żywiołak', optional: true }] : [];
+      case 'elemSpell': return [{ type: 'row', own: true }];
+      case 'zaklinaczZyw': return [{ type: 'choice', key: 'el', label: 'Zaklinacz Żywiołów: wybierz żywioł', options: [['woda', '💧 Woda'], ['ogien', '🔥 Ogień'], ['ziemia', '🪨 Ziemia'], ['powietrze', '🌪 Powietrze']] }];
+      case 'ekshumacja': return [{ type: 'gy', max: 1, any: true }, { type: 'unit', side: 'any', dmg: true }];
+      case 'rowAtk3': case 'rowBuff11': return [{ type: 'row' }];
       case 'shield': case 'extraMove': case 'sacrifice': case 'hpEot4Friend': case 'plus4atk': case 'chimera': case 'zrywEot':
         return [{ type: 'unit', side: 'friend' }];
       case 'bounceFriend': return [{ type: 'unit', side: 'friend', optional: true }];
@@ -148,6 +158,7 @@
     if (step.side === 'friend' && u.owner !== seat) return false;
     if (step.ranged && !u.ranged) return false;
     if (step.tag && !((C.DB[u.cid] && C.DB[u.cid].tags) || []).includes(step.tag)) return false;
+    if (step.maxCost != null && (!C.DB[u.cid] || C.DB[u.cid].cost > step.maxCost)) return false;
     if (step.weteran && (u.silenced || !C.DB[u.cid] || C.DB[u.cid].trig !== 'death')) return false;
     if (u.ukryty && u.owner !== seat) return false; // Ukrycie: wroga ukryta jednostka nie jest celem
     if (build && build.t.uids && build.t.uids.includes(u.uid)) return false;
@@ -156,7 +167,7 @@
   function gyCandidates(step) {
     return me().gy
       .map((cid, idx) => ({ cid, idx }))
-      .filter(x => C.DB[x.cid].type === 'unit' && (step.cost == null || C.DB[x.cid].cost <= step.cost))
+      .filter(x => (step.any || C.DB[x.cid].type === 'unit') && (step.cost == null || C.DB[x.cid].cost <= step.cost))
       .filter(x => !(step.slot === 'gy2' && x.idx === build.t.gy)); // drugi wybór (Taktyk) bez karty z pierwszego
   }
   function handCandidates() {
@@ -204,6 +215,7 @@
     if (build.i >= build.steps.length) { sendBuild(); return render(); }
     const s = cur();
     if (s.type === 'x') askNumber(s);
+    else if (s.type === 'choice') askChoice(s);
     else if (s.type === 'gy') {
       if (!gyCandidates(s).length) {
         if (s.multi || s.optional) return completeStep();
@@ -241,6 +253,12 @@
       chips, prev,
       E('div', { class: 'row' }, ok, E('button', { text: 'Anuluj', onclick: () => { C.closeModal(); cancelBuild(); } }))));
     draw();
+  }
+  function askChoice(s) {
+    C.openModal(E('div', { class: 'coin-ask' },
+      E('h3', { text: s.label || 'Wybierz' }),
+      E('div', { class: 'coin-chips' }, ...s.options.map(([v, label]) => E('button', { class: 'coin-chip choice-chip', text: label, onclick: () => { build.t[s.key] = v; C.closeModal(); completeStep(); } }))),
+      E('div', { class: 'row' }, E('button', { text: 'Anuluj', onclick: () => { C.closeModal(); cancelBuild(); } }))));
   }
   function openGyPicker(s) {
     const picks = build.t.gys || [];
@@ -495,7 +513,7 @@
       if (!build) return;
       const s = cur();
       if (!s) return;
-      if (s.type === 'x' || s.type === 'gy' || s.type === 'hand') return; // otwarte okno wyboru
+      if (s.type === 'x' || s.type === 'choice' || s.type === 'gy' || s.type === 'hand') return; // otwarte okno wyboru
       // Miejsce w rzędzie z punktu upuszczenia (przed jednostką, na której lewą połowę upuszczono).
       if (s.type === 'row' && t.row != null) { if (!commitRow(t.row, posAt(t.row, { clientX: t.x }))) cancelBuild('Tu nie możesz tego zagrać'); }
       else if (s.type === 'unit' && t.uid != null) { const u = unitById(t.uid); if (!u || !commitUnit(u)) cancelBuild('Ten cel nie pasuje'); }
@@ -982,7 +1000,7 @@
     handCards.forEach(({ c, j }, k) => {
       const playable = !C.spectator && myTurn() && me().mana >= c.cost;
       // Widz (podgląd gry znajomego) tylko patrzy na rękę – bez zagrywania i przeciągania.
-      const card = C.cardEl(c.cid, { cost: c.cost, sp: spOf(c.cid, true), sel: build && build.h === j, onclick: C.spectator ? undefined : () => {
+      const card = C.cardEl(c.cid, { cost: c.cost, lvl: c.lvl, sp: spOf(c.cid, true), sel: build && build.h === j, onclick: C.spectator ? undefined : () => {
         if (build) build = null;
         startPlay(c, j);
       } });
@@ -1003,7 +1021,7 @@
   function towerCardEl(j) {
     const c = me().hand[j];
     const playable = !C.spectator && myTurn() && me().mana >= c.cost;
-    const card = C.cardEl(c.cid, { cost: c.cost, sp: spOf(c.cid, true), sel: build && build.h === j, onclick: C.spectator ? undefined : () => {
+    const card = C.cardEl(c.cid, { cost: c.cost, lvl: c.lvl, sp: spOf(c.cid, true), sel: build && build.h === j, onclick: C.spectator ? undefined : () => {
       if (build) build = null;
       startPlay(c, j);
     } });

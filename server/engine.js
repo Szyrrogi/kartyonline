@@ -152,6 +152,9 @@ function summonAt(st, seat, inst, row, ev, strict = false) {
   if (DB[inst.cid].ukrycie) u.ukryty = true;
   if (inst.fromGy && DB[inst.cid].fx === 'przeklety') { const n = (inst.revives || 0) + 1; u.revives = n; u.permA += n; u.permH += n; }
   if (ev) ev.push({ k: 'summon', uid: u.uid, cid: u.cid, seat });
+  if (inst.fromGy) for (const x of allUnits(st)) { // Szczurzy Kapłan: każdy powrót z cmentarza = szczur
+    if (x.uid !== u.uid && eff(x).fx === 'szczurGrob') summonAt(st, x.owner, mkInst(st, 'c_szczur'), x.row, ev, false);
+  }
   return u;
 }
 
@@ -269,7 +272,7 @@ function stats(st, u) {
   const res = {
     ranged: !!c.ranged, range: 1, moveAny: !!c.moveAny, multi: c.multi || 1,
     immuneRanged: false, rycerz: false, kontratak: false, skoczek: c.fx === 'skoczek',
-    lifesteal: false, tarcza: false,
+    lifesteal: !!c.lifesteal, tarcza: false,
   };
   // Mag Życia: działa w swoim rzędzie i w rzędzie przed sobą (bliżej przeciwnika).
   // Mag nie wzmacnia sam siebie (dwóch Magów wzmacnia się nawzajem).
@@ -399,7 +402,7 @@ function removeDeadOnce(st, ev, dead) {
     if (ev) ev.push({ k: 'die', uid: u.uid, cid: u.cid, seat: u.owner });
     log(st, `Ginie: ${def.name}`);
     const fx = def.fx;
-    if (def.trig === 'death') weteranFx(st, u.owner, fx, row, ev);
+    if (def.trig === 'death') weteranFx(st, u.owner, fx, row, ev, u.cid);
     if (u.cid === 'c_szczur') st.ratDeaths = (st.ratDeaths || 0) + 1;
     if (fx === 'feniks') { // Feniks składa jajo na swoim miejscu; wykluje się po dwóch turach
       const before = new Set(st.rows[row].units);
@@ -410,8 +413,12 @@ function removeDeadOnce(st, ev, dead) {
   }
 }
 // Efekt Weterana (po śmierci jednostki albo z Echa Weterana).
-function weteranFx(st, seat, fx, row, ev) {
+function weteranFx(st, seat, fx, row, ev, cid) {
   const owner = st.players[seat];
+  if (fx === 'weteranJajo') summonAt(st, seat, mkInst(st, 'c_jajo_pajaka'), row, ev, false);
+  if (fx === 'weteranToken' && cid && DB[DB[cid].token]) summonAt(st, seat, mkInst(st, DB[cid].token), row, ev, false);
+  if (fx === 'weteranElem4') summonElemental(st, seat, 4, null, row, ev);
+  if (fx === 'weteranWall3') { owner.wall -= 3; if (ev) ev.push({ k: 'wall', seat, n: 3 }); log(st, `Jednorożec rani mur ${owner.name} (3)`); }
   if (fx === 'weteranDraw1') drawCards(st, seat, 1, ev);
   if (fx === 'weteranDmg2') { st.deathQueue = st.deathQueue || []; st.deathQueue.push({ seat, dmg: 2 }); }
   if (fx === 'weteranMana1') owner.mana += 1;
@@ -529,6 +536,7 @@ function newMatch({ decks, names, seed = Date.now() }) {
       wall: WALL_HP, fatigue: 0, mullLeft: MULLIGAN_MAX, keep: false,
       orb: d.orb || null, faction: d.faction, school: d.school, powerStage: 0,
       // Barbarzyńca: aktywny tylko, gdy w początkowej talii nie ma innych jednostek za 4
+      startOdd: d.cards.length > 0 && d.cards.every(cid => DB[cid] && DB[cid].cost % 2 === 1), // Mistrz Nieparzystości
       startCost4: d.cards.some(cid => cid !== 'b_barbarzynca' && DB[cid] && DB[cid].type === 'unit' && DB[cid].cost === 4),
     });
   }
@@ -553,7 +561,7 @@ function beginTurn(st, ev) {
   const s = st.active, p = st.players[s];
   st.turnNo++;
   p.turns++;
-  p.maxMana = RULES.maxManaFor(p.turns);
+  p.maxMana = RULES.maxManaFor(p.turns) + (p.manaBonus || 0); // Kryształ Wichru: stałe dodatkowe kryształy
   p.mana = p.maxMana;
   for (const u of unitsOf(st, s)) {
     u.sick = false;
@@ -607,6 +615,7 @@ function retreatTchorz(st, seat) {
 
 function endTurn(st, seat, ev) {
   for (const u of allUnits(st)) { u.eotA = 0; u.eotH = 0; u.doubleDmg = false; u.dmg = 0; u.tarczaUsed = false; } // regeneracja na końcu tury (jak w MtG)
+  for (const i of st.players[seat].hand) if (DB[i.cid].fx === 'rosnacy') i.lvl = Math.min(6, (i.lvl || 1) + 1);
   for (const u of allUnits(st)) if (u.doomEot) { u.dmg = 99999; log(st, `${DB[u.cid].name} spala się (Ognisty Zryw)`); }
   for (const u of unitsOf(st, seat)) if (DB[u.cid].fx === 'energomanta' && st.units[u.uid]) castTowerRandom(st, seat, ev);
   for (const u of unitsOf(st, seat)) {
@@ -672,6 +681,7 @@ function play(st, seat, a, ev) {
     const u = mkUnit(st, inst, seat, row, a.pos);
     if (ev) ev.push({ k: 'play', uid: u.uid, cid: u.cid, seat });
     log(st, `${p.name} zagrywa ${def.name}`);
+    for (const x of allUnits(st)) if (x.uid !== u.uid && x.owner === seat && x.row === u.row && eff(x).fx === 'totem') x.permA += 1; // Totem Wojenny
     if (def.trig === 'play' && def.fx) {
       // Jednostkę zawsze można wystawić: gdy efekt położenia nie ma celu (np. brak wrogów z dystansem,
       // pusty cmentarz), efekt przepada, a jednostka zostaje na planszy.
@@ -679,7 +689,7 @@ function play(st, seat, a, ev) {
       const snap = noTarget ? structuredClone(st) : null;
       const doubled = taktykOn(st, seat, u.row); // Taktyk liczy się w chwili wystawienia jednostki
       const evLen = ev ? ev.length : 0;
-      try { runFx(st, seat, def.fx, { t, uid: u.uid }, ev); }
+      try { runFx(st, seat, def.fx, { t, uid: u.uid, inst }, ev); }
       catch (e) {
         if (!(e instanceof GameError) || !noTarget) throw e;
         Object.assign(st, snap);
@@ -706,7 +716,7 @@ function play(st, seat, a, ev) {
   } else {
     log(st, `${p.name} używa zaklęcia ${def.name}`);
     if (ev) ev.push({ k: 'spell', cid: inst.cid, seat });
-    runFx(st, seat, def.fx, { t }, ev);
+    runFx(st, seat, def.fx, { t, cid: inst.cid }, ev);
     if (!def.hidden) p.gy.push(inst);
     p.spellCosts = (p.spellCosts || []).concat([def.cost]); // Czarodziej Zagłady liczy różne koszty
     // Panda: za każdą Pandę na polu bitwy drugi gracz dostaje kopię zagranego zaklęcia
@@ -730,7 +740,10 @@ function randomUnitOfCost(st, cost) {
   return pool[Math.floor(rand(st) * pool.length)];
 }
 function summonElemental(st, seat, x, element, row, ev) {
-  const el = element || ELEMS[Math.floor(rand(st) * ELEMS.length)];
+  const p = st.players[seat];
+  let el = element;
+  if (!el && p.nextElem) { el = p.nextElem; delete p.nextElem; }
+  if (!el) el = ELEMS[Math.floor(rand(st) * ELEMS.length)];
   const cid = 'e_' + el + '_' + x;
   if (!DB[cid]) return null;
   const u = summonAt(st, seat, { iid: st.nextIid++, cid }, row, ev, false);
@@ -834,7 +847,7 @@ function castRandomSpell(st, seat, cid, ev) {
     const t = { uid: pick ? pick.uid : undefined, row: Math.floor(rand(st) * ROWS), x: 0, gy: 0, gys: [0], h: hand.length ? Math.floor(rand(st) * hand.length) : undefined, uids: units.slice(0, 2).map(u => u.uid) };
     try {
       if (ev) ev.push({ k: 'spell', cid, seat });
-      runFx(st, seat, fx, { t }, ev);
+      runFx(st, seat, fx, { t, cid }, ev);
       log(st, `Losowe zaklęcie: ${DB[cid].name}`);
       return;
     } catch (e) { if (!(e instanceof GameError)) throw e; Object.assign(st, snap); if (ev) ev.length = evLen; }
@@ -850,7 +863,7 @@ function castTowerRandom(st, seat, ev) {
     const snap = structuredClone(st);
     const pick = units.length ? units[Math.floor(rand(st) * units.length)] : null;
     const t = { uid: pick ? pick.uid : undefined, row: Math.floor(rand(st) * ROWS), x: 0, gy: 0, gys: [0], uids: units.slice(0, 2).map(u => u.uid) };
-    try { runFx(st, seat, fx, { t }, ev); return; } catch (e) { Object.assign(st, snap); }
+    try { runFx(st, seat, fx, { t, cid: inst.cid }, ev); return; } catch (e) { Object.assign(st, snap); }
   }
 }
 
@@ -978,7 +991,110 @@ function runFx(st, seat, fx, ctx, ev) {
       if (pick) summonAt(st, seat, { iid: st.nextIid++, cid: pick.id }, srcRow(st, ctx), ev, false);
       break;
     }
-    case 'pajak': summonAt(st, seat, mkInst(st, 'c_jajo_pajaka'), srcRow(st, ctx), ev, false); break;
+    case 'summonCheapest': { // Werbownik
+      const us = p.deck.filter(i => DB[i.cid].type === 'unit');
+      if (!us.length) break;
+      const min = Math.min(...us.map(i => DB[i.cid].cost));
+      const pool = us.filter(i => DB[i.cid].cost === min);
+      const inst = pool[Math.floor(rand(st) * pool.length)];
+      if (summonAt(st, seat, inst, srcRow(st, ctx), ev, false)) p.deck.splice(p.deck.indexOf(inst), 1);
+      break;
+    }
+    case 'lowczy': { // losowe zwierzę z talii
+      const pool = p.deck.filter(i => DB[i.cid].type === 'unit' && (DB[i.cid].tags || []).includes('Zwierzę'));
+      if (!pool.length) break;
+      const inst = pool[Math.floor(rand(st) * pool.length)];
+      if (summonAt(st, seat, inst, srcRow(st, ctx), ev, false)) p.deck.splice(p.deck.indexOf(inst), 1);
+      break;
+    }
+    case 'summonCopies': { // Zew Wichru
+      const tg = friendUnit(st, seat, t.uid);
+      if (isTower(tg) || DB[tg.cid].cost > 5) fail('Wybierz swoją jednostkę o koszcie nie większym niż 5');
+      for (const inst of p.deck.filter(i => i.cid === tg.cid)) {
+        if (!summonAt(st, seat, inst, tg.row, ev, false)) break;
+        p.deck.splice(p.deck.indexOf(inst), 1);
+      }
+      break;
+    }
+    case 'shuffleCopies': { // Powielający Powiew
+      const tg = anyUnit(st, t.uid);
+      if (isTower(tg)) fail('Wybierz jednostkę');
+      p.deck.push(mkInst(st, tg.cid), mkInst(st, tg.cid));
+      shuffle(st, p.deck);
+      log(st, `${p.name} wtasowuje 2 kopie: ${DB[tg.cid].name}`);
+      break;
+    }
+    case 'treser': {
+      if (t.uid == null) break;
+      const tg = friendUnit(st, seat, t.uid);
+      if (!(DB[tg.cid].tags || []).includes('Zwierzę') || DB[tg.cid].cost > 3) fail('Wybierz swoje zwierzę o koszcie nie większym niż 3');
+      summonAt(st, seat, mkInst(st, tg.cid), tg.row, ev, false);
+      break;
+    }
+    case 'zaklinaczBestii': {
+      if (t.uid == null) break;
+      const tg = friendUnit(st, seat, t.uid);
+      if (!(DB[tg.cid].tags || []).includes('Zwierzę')) fail('Wybierz swoje zwierzę');
+      tg.permA += 2; tg.ukryty = true;
+      break;
+    }
+    case 'kanibal': { // Ogr Kanibal
+      if (t.uid == null) break;
+      const tg = friendUnit(st, seat, t.uid);
+      if (isTower(tg) || tg.uid === ctx.uid) fail('Wybierz inną swoją jednostkę');
+      tg.dmg = 99999;
+      const me = st.units[ctx.uid];
+      if (me) { me.permA += 2; me.permH += 1; }
+      log(st, `Ogr Kanibal pochłania: ${DB[tg.cid].name}`);
+      break;
+    }
+    case 'elemSpell': { // Wezwanie Ziemi/Powietrza/Wody/Ognia
+      const d = DB[ctx.cid || ''] || null;
+      const el = d ? d.elem : t.el, x = d ? d.elemX : 0;
+      if (!summonElemental(st, seat, x, el, t.row, ev)) fail('Brak miejsca na żywiołaka');
+      break;
+    }
+    case 'nieparzysty': if (p.startOdd) summonElemental(st, seat, 6, null, srcRow(st, ctx), ev); break;
+    case 'panZywiolow': {
+      if (t.uid == null) break;
+      const tg = friendUnit(st, seat, t.uid);
+      if (!(DB[tg.cid].tags || []).includes('Żywiołak')) fail('Wybierz swojego żywiołaka');
+      elemArrive(st, seat, tg, DB[tg.cid].cost, ev);
+      break;
+    }
+    case 'zaklinaczZyw': {
+      if (!ELEMS.includes(t.el)) fail('Wybierz żywioł');
+      summonElemental(st, seat, 2, t.el, srcRow(st, ctx), ev);
+      p.nextElem = t.el;
+      break;
+    }
+    case 'rosnacy': summonElemental(st, seat, Math.min(6, (ctx.inst && ctx.inst.lvl) || 1), null, srcRow(st, ctx), ev); break;
+    case 'ekshumacja': {
+      const i = t.gy;
+      if (!Number.isInteger(i) || !p.gy[i]) fail('Wybierz kartę ze swojego cmentarza');
+      const tg = damageTarget(st, seat, t.uid);
+      const [inst] = p.gy.splice(i, 1);
+      dealDamage(st, tg.uid, DB[inst.cid].cost + spellPower(st, seat), {}, ev);
+      log(st, `Ekshumacja: usunięto ${DB[inst.cid].name}`);
+      break;
+    }
+    case 'selekcja': {
+      const n0 = p.deck.length;
+      p.deck = p.deck.filter(i => DB[i.cid].cost > 3);
+      log(st, `Wielki Selekcjoner usuwa z talii ${n0 - p.deck.length} kart`);
+      break;
+    }
+    case 'rowAtk3': case 'rowBuff11': {
+      if (!Number.isInteger(t.row) || !st.rows[t.row]) fail('Wybierz rząd');
+      for (const id of st.rows[t.row].units) {
+        const u = st.units[id];
+        if (!u || isTower(u)) continue;
+        if (fx === 'rowAtk3') u.eotA += 3 + spellPower(st, seat); else { u.permA += 1; u.permH += 1; }
+      }
+      break;
+    }
+    case 'mana1': p.mana += 1; break;
+    case 'manaSlot': p.manaBonus = (p.manaBonus || 0) + 1; p.maxMana += 1; break;
     case 'hodowca': summonAt(st, seat, mkInst(st, 'c_szczur'), srcRow(st, ctx), ev, false); break;
     case 'dmg4Discard': { const tg = damageTarget(st, seat, t.uid); dealDamage(st, tg.uid, 4 + spellPower(st, seat), {}, ev); discardRandom(st, seat, 1, ev); break; }
     case 'dmg3Coins3': { const tg = damageTarget(st, seat, t.uid); dealDamage(st, tg.uid, 3 + spellPower(st, seat), {}, ev); p.coins = (p.coins || 0) + 3; break; }
@@ -1131,7 +1247,7 @@ function runFx(st, seat, fx, ctx, ev) {
       const u = friendUnit(st, seat, t.uid);
       const d = eff(u);
       if (d.trig !== 'death') fail('Wybierz swoją jednostkę z Weteranem');
-      weteranFx(st, seat, d.fx, u.row, ev);
+      weteranFx(st, seat, d.fx, u.row, ev, u.cid);
       break;
     }
     case 'dmgAll7': for (const u of allUnits(st)) dealDamage(st, u.uid, 7 + spellPower(st, seat), {}, ev); break;
@@ -1559,7 +1675,7 @@ function view(st, seat) {
     weather: st.weather.map(w => w.slice()),
     me: {
       name: me.name,
-      hand: me.hand.map(i => ({ iid: i.iid, cid: i.cid, orb: !!i.orb, cost: costOf(st, seat, i.cid, i) })),
+      hand: me.hand.map(i => ({ iid: i.iid, cid: i.cid, orb: !!i.orb, cost: costOf(st, seat, i.cid, i), lvl: i.lvl })),
       deck: me.deck.length, gy: me.gy.map(i => i.cid), gyRev: me.gy.map(i => i.revives || 0),
       mana: me.mana, coins: me.coins, maxMana: me.maxMana, wall: me.wall,
       mullLeft: me.mullLeft, keep: me.keep, orb: me.orb, powerCost: powerCost(me), sp: spellPower(st, seat),

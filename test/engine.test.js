@@ -1417,15 +1417,17 @@ const homeRow = (p) => (p === 0 ? 1 : 4);
 // dowolna udana akcja kończy się usunięciem martwych jednostek (koniec tury najpierw leczy)
 const tick = (st, p) => playCard(st, p, 's_e1', { t: {} }).state;
 
-test('New: Pająk lays an egg; the egg (Tchórz) summons a Pająk when it dies', () => {
+test('New: Pająk lays an egg on death (Weteran); the egg summons a Pająk when it dies', () => {
   let st = started();
   const p = st.active;
-  st = playCard(st, p, 'c_pajak', { row: homeRow(p), t: {} }).state;
+  const sp = put(st, 'c_pajak', p, homeRow(p));
+  sp.dmg = 99;
+  st = tick(st, p);
   const egg = Object.values(st.units).find(u => u.cid === 'c_jajo_pajaka');
   assert.ok(egg);
   egg.dmg = 99;
   st = tick(st, p);
-  assert.equal(Object.values(st.units).filter(u => u.cid === 'c_pajak').length, 2);
+  assert.equal(Object.values(st.units).filter(u => u.cid === 'c_pajak').length, 1);
 });
 
 test('New: Chłop Weteran gives a coin; Skrytobójca is hidden and gets 3 coins for a kill', () => {
@@ -1595,4 +1597,130 @@ test('New: Wódz Poległych and Arcymag Chaosu count as angels; Pająk and Chło
   st = playCard(st, p, 'h_jaskolka', { row: homeRow(p), t: {} }).state;
   const j = Object.values(st.units).find(u => u.cid === 'h_jaskolka');
   assert.equal(j.permA, 1, 'Jaskółka widzi anioła w ręce');
+});
+
+// ---------- partia 3 ----------
+const unitsOf2 = (st, p, cid) => Object.values(st.units).filter(u => u.owner === p && u.cid === cid);
+test('Batch3: Werbownik summons the cheapest deck unit, Łowczy a deck animal, Selekcjoner thins the deck', () => {
+  let st = started();
+  const p = st.active;
+  st.players[p].deck = [{ iid: st.nextIid++, cid: 'd_duzy' }, { iid: st.nextIid++, cid: 'h_chlop' }, { iid: st.nextIid++, cid: 'n_imp' }, { iid: st.nextIid++, cid: 's_e1' }];
+  st = playCard(st, p, 'h_werbownik', { row: homeRow(p), t: {} }).state;
+  assert.equal(unitsOf2(st, p, 'h_chlop').length, 1, 'Chłop (0) jest najtańszy');
+  st = playCard(st, p, 'h_lowczy', { row: homeRow(p), t: {} }).state;
+  assert.equal(unitsOf2(st, p, 'n_imp').length, 1);
+  st = playCard(st, p, 'n_selekcjoner', { row: p === 0 ? 2 : 3, t: {} }).state;
+  assert.deepEqual(st.players[p].deck.map(i => i.cid), ['d_duzy']);
+});
+
+test('Batch3: Zew Wichru, Powielający Powiew, Treser, Zaklinacz Bestii, Ogr Kanibal', () => {
+  let st = started();
+  const p = st.active;
+  const imp = put(st, 'n_imp', p, homeRow(p));
+  st.players[p].deck = [{ iid: st.nextIid++, cid: 'n_imp' }, { iid: st.nextIid++, cid: 'n_imp' }, { iid: st.nextIid++, cid: 'd_duzy' }];
+  st = playCard(st, p, 's_a_zew', { t: { uid: imp.uid } }).state;
+  assert.equal(unitsOf2(st, p, 'n_imp').length, 3);
+  assert.equal(st.players[p].deck.length, 1);
+  st = playCard(st, p, 's_a_powiew', { t: { uid: imp.uid } }).state;
+  assert.equal(st.players[p].deck.filter(i => i.cid === 'n_imp').length, 2);
+  st = playCard(st, p, 'h_treser', { row: p === 0 ? 2 : 3, t: { uid: imp.uid } }).state;
+  assert.equal(unitsOf2(st, p, 'n_imp').length, 4);
+  st = playCard(st, p, 'h_zaklinacz_bestii', { row: p === 0 ? 2 : 3, t: { uid: imp.uid } }).state;
+  assert.equal(st.units[imp.uid].ukryty, true);
+  assert.equal(stats(st, st.units[imp.uid]).atk, 4);
+  st = playCard(st, p, 'n_ogr_kanibal', { row: p === 0 ? 2 : 3, t: { uid: imp.uid } }).state;
+  assert.equal(st.units[imp.uid], undefined);
+  const ogr = unitsOf2(st, p, 'n_ogr_kanibal')[0];
+  assert.equal(stats(st, ogr).atk, 4);
+  assert.equal(stats(st, ogr).hp, 3);
+});
+
+test('Batch3: Totem grows when a unit is played in its row; Wezwanie spells summon elementals', () => {
+  let st = started();
+  const p = st.active;
+  const tot = put(st, 'n_totem', p, homeRow(p));
+  st = playCard(st, p, 'h_chlop', { row: homeRow(p), t: {} }).state;
+  st = playCard(st, p, 'h_chlop', { row: p === 0 ? 2 : 3, t: {} }).state;
+  assert.equal(stats(st, st.units[tot.uid]).atk, 1);
+  const w0 = st.players[p].wall;
+  st = playCard(st, p, 's_w_wezwanie', { t: { row: p === 0 ? 2 : 3 } }).state;
+  assert.equal(unitsOf2(st, p, 'e_woda_6').length, 1);
+  assert.equal(st.players[p].wall, w0 + 12);
+  st = playCard(st, p, 's_e_wezwanie', { t: { row: p === 0 ? 2 : 3 } }).state;
+  assert.equal(unitsOf2(st, p, 'e_ziemia_4').length, 1);
+});
+
+test('Batch3: Zaklinacz Żywiołów picks the element for the next random one; Pan Żywiołów re-activates; Uczeń grows in hand', () => {
+  let st = started();
+  const p = st.active;
+  st = playCard(st, p, 'n_zaklinacz_zywiolow', { row: homeRow(p), t: { el: 'woda' } }).state;
+  assert.equal(unitsOf2(st, p, 'e_woda_2').length, 1);
+  assert.equal(st.players[p].nextElem, 'woda');
+  st = playCard(st, p, 'n_maly_mag', { row: homeRow(p), t: {} }).state;
+  assert.equal(unitsOf2(st, p, 'e_woda_1').length, 1, 'następny losowy = woda');
+  const w0 = st.players[p].wall;
+  const el = unitsOf2(st, p, 'e_woda_2')[0];
+  st = playCard(st, p, 'n_pan_zywiolow', { row: p === 0 ? 2 : 3, t: { uid: el.uid } }).state;
+  assert.equal(st.players[p].wall, w0 + 4);
+  st.players[p].hand.push({ iid: st.nextIid++, cid: 'n_uczen_zywiolow' });
+  st = act(st, p, { type: 'end' }).state;
+  const inst = st.players[p].hand.find(i => i.cid === 'n_uczen_zywiolow');
+  assert.equal(inst.lvl, 2);
+  assert.equal(view(st, p).me.hand.find(i => i.cid === 'n_uczen_zywiolow').lvl, 2);
+});
+
+test('Batch3: Mistrz Nieparzystości only with an all-odd starting deck', () => {
+  let st = started();
+  const p = st.active;
+  st.players[p].startOdd = false;
+  st = playCard(st, p, 'n_mistrz_nieparzystosci', { row: homeRow(p), t: {} }).state;
+  assert.ok(!Object.values(st.units).some(u => u.owner === p && /_6$/.test(u.cid)));
+  st.players[p].startOdd = true;
+  st = playCard(st, p, 'n_mistrz_nieparzystosci', { row: p === 0 ? 2 : 3, t: {} }).state;
+  if (st.pending && st.pending.kind === 'elem') st = act(st, p, { type: 'pickTarget', uid: st.pending.cands[0] }).state;
+  assert.ok(Object.values(st.units).some(u => u.owner === p && /_6$/.test(u.cid)));
+});
+
+test('Batch3: Szczurzy Kapłan, Ekshumacja, Szał/Hart Ziemi, mana spells', () => {
+  let st = started();
+  const p = st.active;
+  put(st, 'c_szczurzy_kaplan', 1 - p, p === 0 ? 4 : 1);
+  st.players[p].gy = [{ iid: st.nextIid++, cid: 'h_chlop' }];
+  const raise = Object.values(DB).find(c => c.type === 'spell' && ['raise2', 'raise5'].includes(c.fx) && !c.hidden).id;
+  st = playCard(st, p, raise, { t: { row: homeRow(p), gy: 0 } }).state;
+  assert.equal(unitsOf2(st, 1 - p, 'c_szczur').length, 1, 'Szczurzy Kapłan przyzywa szczura');
+  const foe = put(st, 'd_duzy', 1 - p, p === 0 ? 3 : 2);
+  st.players[p].gy.push({ iid: st.nextIid++, cid: 'h_aniol' });
+  const gi = st.players[p].gy.length - 1;
+  st = playCard(st, p, 's_e_ekshumacja', { t: { gy: gi, uid: foe.uid } }).state;
+  assert.equal(st.units[foe.uid], undefined, 'Anioł kosztuje 7 – Troll ginie');
+  assert.ok(!st.players[p].gy.some(i => i.cid === 'h_aniol'));
+  const a = put(st, 'h_chlop', p, homeRow(p));
+  st = playCard(st, p, 's_e_szal', { t: { row: homeRow(p) } }).state;
+  st = playCard(st, p, 's_e_hart', { t: { row: homeRow(p) } }).state;
+  assert.equal(stats(st, st.units[a.uid]).atk, 1 + 3 + 1);
+  st.players[p].mana = 0;
+  st = act(st, p, { type: 'play', h: (st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_a_iskra' }), 0), t: {} }).state;
+  assert.equal(st.players[p].mana, 1);
+  const m0 = st.players[p].maxMana;
+  st = playCard(st, p, 's_a_krysztal', { t: {} }).state;
+  assert.equal(st.players[p].maxMana, m0 + 1);
+  st = act(st, p, { type: 'end' }).state;
+  st = act(st, 1 - p, { type: 'end' }).state;
+  assert.equal(st.players[p].maxMana, RULES.maxManaFor(st.players[p].turns) + 1);
+});
+
+test('Batch3: lifesteal cards, Jednorożec hurts own wall, Bliźniak and Kolos leave tokens, Kapłan Żywiołów summons a 4', () => {
+  assert.ok(DB.h_budowlaniec.lifesteal && DB.c_wampir.lifesteal && DB.d_krwawy_kowal.lifesteal && DB.b_jednorozec.lifesteal);
+  assert.equal(DB.n_panda.rarity, 3);
+  let st = started();
+  const p = st.active;
+  const w0 = st.players[p].wall;
+  for (const cid of ['b_jednorozec', 'n_blizniak', 'n_kolos', 'h_kaplan_zywiolow']) put(st, cid, p, cid === 'n_kolos' ? (p === 0 ? 2 : 3) : homeRow(p)).dmg = 99;
+  st = tick(st, p);
+  if (st.pending && st.pending.kind === 'elem') st = act(st, p, { type: 'pickTarget', uid: st.pending.cands[0] }).state;
+  assert.ok(st.players[p].wall <= w0 - 3 + 8, 'mur -3 (ew. + żywiołak wody)');
+  assert.equal(unitsOf2(st, p, 'n_blizniak_2').length, 1);
+  assert.equal(unitsOf2(st, p, 'n_kolos_odlamek').length, 1);
+  assert.ok(Object.values(st.units).some(u => u.owner === p && /^e_.*_4$/.test(u.cid)));
 });

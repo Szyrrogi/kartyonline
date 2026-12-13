@@ -2118,3 +2118,11 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
   padding: 1px 6px; border-radius: 8px; font: 700 10px/1.4 system-ui, sans-serif; color: #e9e2ff;
   background: rgba(35, 25, 60, .9); border: 1px solid #9b86d9; pointer-events: none;
 }
+
+/* Uczeń Żywiołów: aktualny poziom żywiołaka w ręce */
+.card .lvl-badge {
+  position: absolute; left: 50%; top: 38%; transform: translateX(-50%); z-index: 5; white-space: nowrap;
+  padding: 1px 7px; border-radius: 8px; font: 700 10px/1.4 system-ui, sans-serif; color: #fff3d6;
+  background: rgba(70, 40, 10, .92); border: 1px solid #e0a64a; pointer-events: none;
+}
+.coin-chip.choice-chip { min-width: 110px; }
