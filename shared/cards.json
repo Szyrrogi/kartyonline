@@ -24,7 +24,7 @@
     "faction": "neutral",
     "cost": 3,
     "atk": 2,
-    "hp": 4,
+    "hp": 3,
     "rarity": 1,
     "tags": [],
     "text": "Wodnik 1. Położenie: połóż sztorm na wybrany rząd.",
@@ -63,8 +63,7 @@
     ],
     "fx": "kapitan",
     "trig": "play",
-    "text": "Wodnik 1. Położenie: wydaj X monet i otrzymaj +X/X.",
-    "wodnik": true
+    "text": "Położenie: wydaj X monet i otrzymaj +X/+X."
   },
   {
     "id": "n_imp",
@@ -153,7 +152,7 @@
     "type": "unit",
     "faction": "neutral",
     "cost": 3,
-    "atk": 2,
+    "atk": 1,
     "hp": 2,
     "rarity": 1,
     "tags": [],
@@ -174,7 +173,7 @@
     "fx": "reveal3",
     "trig": "play",
     "partial": true,
-    "text": "Położenie: podejrzyj 3 karty z wierzchu talii przeciwnika."
+    "text": "Położenie: podejrzyj 2 karty z wierzchu talii przeciwnika. Jedną połóż na wierzchu, a drugą na spodzie jego talii."
   },
   {
     "id": "n_demon_obok",
@@ -188,7 +187,7 @@
     "tags": [],
     "fx": "hpEot3",
     "trig": "play",
-    "text": "Położenie: daj jednostce +3 zdrowia do końca tury."
+    "text": "Położenie: daj jednostce +2 zdrowia na stałe."
   },
   {
     "id": "n_mag1hp",
@@ -202,7 +201,7 @@
     "tags": [],
     "fx": "mag1hp",
     "trig": "passive",
-    "text": "Twoje jednostki w tym rzędzie i w rzędzie przed nim, które posiadają bazowo 1 zdrowia, mają bazowo 4 zdrowia."
+    "text": "Twoje inne jednostki w tym rzędzie i w rzędzie przed nim, które posiadają bazowo 1 zdrowia, mają bazowo 4 zdrowia."
   },
   {
     "id": "n_sukup",
@@ -210,7 +209,7 @@
     "type": "unit",
     "faction": "neutral",
     "cost": 4,
-    "atk": 2,
+    "atk": 3,
     "hp": 3,
     "rarity": 1,
     "tags": [],
@@ -339,19 +338,9 @@
     "hp": 1,
     "rarity": 1,
     "tags": [],
-    "text": ""
-  },
-  {
-    "id": "h_giermek",
-    "name": "Giermek",
-    "type": "unit",
-    "faction": "human",
-    "cost": 1,
-    "atk": 1,
-    "hp": 2,
-    "rarity": 1,
-    "tags": [],
-    "text": ""
+    "text": "Weteran: zyskaj 1 monetę.",
+    "fx": "weteranCoin1",
+    "trig": "death"
   },
   {
     "id": "h_cofacz",
@@ -401,7 +390,7 @@
     "faction": "human",
     "cost": 3,
     "atk": 2,
-    "hp": 2,
+    "hp": 3,
     "rarity": 1,
     "tags": [],
     "ranged": true,
@@ -470,24 +459,11 @@
     "type": "unit",
     "faction": "human",
     "cost": 4,
-    "atk": 2,
+    "atk": 3,
     "hp": 5,
     "rarity": 1,
     "tags": [],
     "text": ""
-  },
-  {
-    "id": "h_mag",
-    "name": "Mag",
-    "type": "unit",
-    "faction": "human",
-    "cost": 5,
-    "atk": 3,
-    "hp": 3,
-    "rarity": 1,
-    "tags": [],
-    "ranged": true,
-    "text": "Atak z dystansu."
   },
   {
     "id": "h_mag_inny",
@@ -503,7 +479,7 @@
     "fx": "plus4atk",
     "trig": "active",
     "act": true,
-    "text": "Atak z dystansu. Moc specjalna: daj wybranej jednostce +4 ataku do końca tury."
+    "text": "Atak z dystansu. Moc specjalna: daj wybranej jednostce +3 ataku do końca tury."
   },
   {
     "id": "h_gryf_powietrzny",
@@ -664,7 +640,12 @@
     "hp": 3,
     "rarity": 1,
     "tags": [],
-    "text": ""
+    "text": "Położenie: przyzwij Jajo pająka.",
+    "fx": "pajak",
+    "trig": "play",
+    "refs": [
+      "c_jajo_pajaka"
+    ]
   },
   {
     "id": "c_duch",
@@ -673,7 +654,7 @@
     "faction": "necro",
     "cost": 3,
     "atk": 2,
-    "hp": 2,
+    "hp": 3,
     "rarity": 1,
     "tags": [],
     "fx": "duch",
@@ -796,7 +777,7 @@
     "name": "Kapitan Legionu",
     "type": "unit",
     "faction": "necro",
-    "cost": 8,
+    "cost": 12,
     "atk": 5,
     "hp": 5,
     "rarity": 1,
@@ -945,19 +926,6 @@
     "text": ""
   },
   {
-    "id": "d_szyszer",
-    "name": "Wędrowiec Pustkowi",
-    "type": "unit",
-    "faction": "dwarf",
-    "cost": 4,
-    "atk": 2,
-    "hp": 5,
-    "rarity": 1,
-    "tags": [],
-    "moveAny": true,
-    "text": "Nieograniczony ruch."
-  },
-  {
     "id": "d_wsparcie",
     "name": "Strzelec z Zaplecza",
     "type": "unit",
@@ -994,7 +962,7 @@
     "faction": "dwarf",
     "cost": 6,
     "atk": 5,
-    "hp": 6,
+    "hp": 7,
     "rarity": 1,
     "tags": [],
     "text": ""
@@ -1018,7 +986,7 @@
     "name": "Lazurowa Tarcza",
     "type": "spell",
     "school": "water",
-    "cost": 1,
+    "cost": 0,
     "rarity": 2,
     "fx": "shield",
     "trig": "spell",
@@ -1044,7 +1012,7 @@
     "rarity": 2,
     "fx": "moveFriend",
     "trig": "spell",
-    "text": "Przenieś jednostkę do kontrolowanego rzędu."
+    "text": "Przenieś dowolną jednostkę do rzędu z wolnym miejscem (rząd nie może mieszać stron)."
   },
   {
     "id": "s_w5",
@@ -1077,14 +1045,14 @@
     "rarity": 2,
     "fx": "wallHeal5",
     "trig": "spell",
-    "text": "Zwiększ zdrowie muru o **5**."
+    "text": "Zwiększ zdrowie muru o **4** dwukrotnie."
   },
   {
     "id": "s_e2",
     "name": "Runa Furii",
     "type": "spell",
     "school": "earth",
-    "cost": 2,
+    "cost": 1,
     "rarity": 2,
     "fx": "doubleDmg",
     "trig": "spell",
@@ -1106,11 +1074,11 @@
     "name": "Powrót z Otchłani",
     "type": "spell",
     "school": "earth",
-    "cost": 5,
+    "cost": 4,
     "rarity": 2,
-    "fx": "raise6",
+    "fx": "raise5",
     "trig": "spell",
-    "text": "Wskrześ jednostkę o koszcie 6 lub mniejszym."
+    "text": "Wskrześ jednostkę o koszcie 5 lub mniejszym."
   },
   {
     "id": "s_e5",
@@ -1121,14 +1089,14 @@
     "rarity": 2,
     "fx": "forceAttack",
     "trig": "spell",
-    "text": "Wybierz jednostkę na skraju rzędu. Zmuś ją, by zaatakowała sąsiada."
+    "text": "Wybierz jednostkę. Zmuś ją, by zaatakowała obu swoich sąsiadów w rzędzie."
   },
   {
     "id": "s_e6",
     "name": "Grad Czaszek",
     "type": "spell",
     "school": "earth",
-    "cost": 6,
+    "cost": 4,
     "rarity": 2,
     "fx": "wallDmgGY",
     "trig": "spell",
@@ -1172,11 +1140,11 @@
     "name": "Berserkerski Żar",
     "type": "spell",
     "school": "fire",
-    "cost": 3,
+    "cost": 4,
     "rarity": 2,
     "fx": "atk4",
     "trig": "spell",
-    "text": "Zwiększ atak jednostki o **4**."
+    "text": "Zwiększ atak jednostki o **3**."
   },
   {
     "id": "s_f6",
@@ -1249,7 +1217,7 @@
     "name": "Wir Wycofania",
     "type": "spell",
     "school": "air",
-    "cost": 4,
+    "cost": 3,
     "rarity": 2,
     "fx": "bounceAny",
     "trig": "spell",
@@ -1308,8 +1276,8 @@
     "type": "unit",
     "faction": "nomad",
     "cost": 1,
-    "atk": 0,
-    "hp": 3,
+    "atk": 1,
+    "hp": 2,
     "rarity": 1,
     "tags": [],
     "fx": "zmij",
@@ -1398,7 +1366,7 @@
     "faction": "nomad",
     "cost": 5,
     "atk": 3,
-    "hp": 4,
+    "hp": 3,
     "rarity": 1,
     "tags": [],
     "trig": "play",
@@ -1493,7 +1461,7 @@
     "tags": [],
     "trig": "passive",
     "todo": false,
-    "text": "Gdy ta jednostka kogoś zabije, dostaje permanentnie +1/+1.",
+    "text": "Gdy ta jednostka kogoś zabije, dostaje permanentnie +2/+2.",
     "fx": "pozeracz"
   },
   {
@@ -1538,7 +1506,7 @@
     "tags": [],
     "trig": "play",
     "todo": false,
-    "text": "Położenie: przyzwij losowego żywiołaka o koszcie 3 z żywiołem Twojej szkoły magii.",
+    "text": "Położenie: przyzwij żywiołaka o koszcie 3 z żywiołem Twojej szkoły magii.",
     "fx": "zywiol3"
   },
   {
@@ -1556,7 +1524,7 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Wodnik 1. Położenie: przywróć 1 zdrowia swoim murom.",
+    "text": "Wodnik 1. Położenie: przywróć 2 zdrowia swoim murom.",
     "wodnik": true
   },
   {
@@ -1574,7 +1542,7 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Wodnik 1. Położenie: przywróć 2 zdrowia swoim murom.",
+    "text": "Wodnik 1. Położenie: przywróć 4 zdrowia swoim murom.",
     "wodnik": true
   },
   {
@@ -1592,7 +1560,7 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Wodnik 1. Położenie: przywróć 3 zdrowia swoim murom.",
+    "text": "Wodnik 1. Położenie: przywróć 6 zdrowia swoim murom.",
     "wodnik": true
   },
   {
@@ -1610,7 +1578,7 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Wodnik 1. Położenie: przywróć 4 zdrowia swoim murom.",
+    "text": "Wodnik 1. Położenie: przywróć 8 zdrowia swoim murom.",
     "wodnik": true
   },
   {
@@ -1628,7 +1596,7 @@
     "fx": "zyw_woda",
     "trig": "play",
     "hidden": true,
-    "text": "Wodnik 1. Położenie: przywróć 5 zdrowia swoim murom.",
+    "text": "Wodnik 1. Położenie: przywróć 10 zdrowia swoim murom.",
     "wodnik": true
   },
   {
@@ -1905,7 +1873,7 @@
     ],
     "fx": "wilk",
     "trig": "passive",
-    "text": "Ta jednostka otrzymuje +1 ataku za każdego innego swojego wilka na polu bitwy."
+    "text": "Ta jednostka otrzymuje +2 ataku za każdego innego swojego wilka na polu bitwy."
   },
   {
     "id": "k_przewodnik",
@@ -2068,7 +2036,8 @@
       "Token",
       "Jajo"
     ],
-    "text": "Za dwie tury wykluwa się Feniks."
+    "text": "Tchórz. Za dwie tury wykluwa się Feniks.",
+    "tchorz": true
   },
   {
     "type": "unit",
@@ -2213,7 +2182,7 @@
     "hp": 1,
     "ranged": true,
     "fx": "zwiadowca",
-    "text": "Atak z dystansu. +1 ataku za każde Drzewo w jego rzędzie."
+    "text": "Atak z dystansu. +1 ataku za każde Drzewo w jego rzędzie i w rzędzie przed nim."
   },
   {
     "type": "unit",
@@ -2425,7 +2394,7 @@
     "id": "n_nekro",
     "name": "Nekrolord",
     "faction": "necro",
-    "cost": 3,
+    "cost": 4,
     "atk": 2,
     "hp": 2,
     "fx": "nekroSzkielet",
@@ -2436,7 +2405,7 @@
     "name": "Czarodziej Zagłady",
     "type": "unit",
     "faction": "nomad",
-    "cost": 8,
+    "cost": 9,
     "atk": 3,
     "hp": 5,
     "rarity": 3,
@@ -2489,7 +2458,7 @@
     "rarity": 2,
     "fx": "clearWeather",
     "trig": "spell",
-    "text": "Usuń efekty pogodowe z planszy."
+    "text": "Usuń efekty pogodowe z planszy. Dobierz kartę."
   },
   {
     "id": "n_przeklety_pirat",
@@ -2536,6 +2505,290 @@
     "fx": "drawBig",
     "trig": "spell",
     "todo": false,
-    "text": "Dobierz 3 karty o koszcie 6, 7 lub 8 z talii."
+    "text": "Dobierz z talii po jednej karcie o koszcie 6, 7 i 8."
+  },
+  {
+    "id": "c_jajo_pajaka",
+    "name": "Jajo pająka",
+    "type": "unit",
+    "faction": "necro",
+    "cost": 0,
+    "atk": 0,
+    "hp": 2,
+    "rarity": 1,
+    "tags": [
+      "Token"
+    ],
+    "hidden": true,
+    "tchorz": true,
+    "fx": "weteranPajak",
+    "trig": "death",
+    "text": "Tchórz. Weteran: przyzwij Pająka."
+  },
+  {
+    "id": "n_kraken",
+    "name": "Kraken",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 4,
+    "atk": 1,
+    "hp": 4,
+    "rarity": 2,
+    "tags": [],
+    "wodnik": 3,
+    "text": "Wodnik 3.",
+    "nowe": true
+  },
+  {
+    "id": "s_f_ofiara",
+    "name": "Płomień Ofiarny",
+    "type": "spell",
+    "school": "fire",
+    "cost": 1,
+    "rarity": 1,
+    "trig": "spell",
+    "fx": "dmg4Discard",
+    "text": "Zadaj **4** punkty obrażeń wybranej jednostce i odrzuć losową kartę z ręki.",
+    "nowe": true
+  },
+  {
+    "id": "c_upior_glodny",
+    "name": "Głodny Upiór",
+    "type": "unit",
+    "faction": "necro",
+    "cost": 3,
+    "atk": 3,
+    "hp": 5,
+    "rarity": 2,
+    "tags": [],
+    "fx": "discard2Random",
+    "trig": "play",
+    "text": "Położenie: odrzuć dwie losowe karty z ręki.",
+    "nowe": true
+  },
+  {
+    "id": "c_zlodziej_cieni",
+    "name": "Złodziej Cieni",
+    "type": "unit",
+    "faction": "necro",
+    "cost": 4,
+    "atk": 3,
+    "hp": 4,
+    "rarity": 2,
+    "tags": [],
+    "fx": "swapDiscard",
+    "trig": "play",
+    "text": "Położenie: odrzuć wybraną kartę z ręki i zastąp ją losową kartą z talii przeciwnika o tym samym koszcie. Ta karta kosztuje 2 mniej.",
+    "nowe": true
+  },
+  {
+    "id": "c_grabarz",
+    "name": "Grabarz",
+    "type": "unit",
+    "faction": "necro",
+    "cost": 1,
+    "atk": 1,
+    "hp": 2,
+    "rarity": 1,
+    "tags": [],
+    "fx": "discardDraw",
+    "trig": "passive",
+    "text": "Gdy odrzucisz kartę, dobierz kartę.",
+    "nowe": true
+  },
+  {
+    "id": "c_mscisciel",
+    "name": "Mściwy Duch",
+    "type": "unit",
+    "faction": "necro",
+    "cost": 3,
+    "atk": 2,
+    "hp": 2,
+    "rarity": 2,
+    "tags": [],
+    "fx": "posag",
+    "trig": "passive",
+    "text": "Gdy ta karta zostanie odrzucona, przyzwij ją na pole bitwy.",
+    "nowe": true
+  },
+  {
+    "id": "s_w_przyplyw",
+    "name": "Przypływ Mocy",
+    "type": "spell",
+    "school": "water",
+    "cost": 4,
+    "rarity": 2,
+    "trig": "spell",
+    "fx": "mana9Discard",
+    "text": "Ustaw swoją manę na 9 i odrzuć całą rękę.",
+    "nowe": true
+  },
+  {
+    "id": "s_e_wymiana",
+    "name": "Wielka Wymiana",
+    "type": "spell",
+    "school": "earth",
+    "cost": 3,
+    "rarity": 2,
+    "trig": "spell",
+    "fx": "swapHand",
+    "text": "Wymień całą rękę (karty wracają do talii, dobierasz tyle samo). Zyskaj 1 monetę za każdą wymienioną kartę.",
+    "nowe": true
+  },
+  {
+    "id": "n_skrytobojca",
+    "name": "Skrytobójca",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 3,
+    "atk": 4,
+    "hp": 2,
+    "rarity": 2,
+    "tags": [],
+    "ukrycie": true,
+    "fx": "killCoins3",
+    "trig": "passive",
+    "text": "Ukrycie. Gdy ta jednostka zabije wrogą jednostkę, zyskujesz 3 monety.",
+    "nowe": true
+  },
+  {
+    "id": "s_a_rabunek",
+    "name": "Rabunkowy Wicher",
+    "type": "spell",
+    "school": "air",
+    "cost": 2,
+    "rarity": 1,
+    "trig": "spell",
+    "fx": "dmg3Coins3",
+    "text": "Zadaj **3** punkty obrażeń wybranej jednostce i zyskaj 3 monety.",
+    "nowe": true
+  },
+  {
+    "id": "n_panda",
+    "name": "Panda",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 2,
+    "atk": 0,
+    "hp": 4,
+    "rarity": 2,
+    "tags": [],
+    "tchorz": true,
+    "fx": "panda",
+    "trig": "passive",
+    "text": "Tchórz. Gdy któryś z graczy zagra zaklęcie, drugi gracz dostaje jego kopię do ręki.",
+    "nowe": true
+  },
+  {
+    "id": "n_bosman",
+    "name": "Bosman",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 3,
+    "atk": 3,
+    "hp": 3,
+    "rarity": 1,
+    "tags": [
+      "Pirat"
+    ],
+    "fx": "bosman",
+    "trig": "passive",
+    "text": "Jeżeli masz co najmniej 4 monety, ta jednostka otrzymuje +1/+1.",
+    "nowe": true
+  },
+  {
+    "id": "n_majtek",
+    "name": "Majtek",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 1,
+    "atk": 1,
+    "hp": 1,
+    "rarity": 1,
+    "tags": [
+      "Pirat"
+    ],
+    "fx": "majtek",
+    "trig": "play",
+    "text": "Położenie: daj przyjaznemu piratowi +1/+1.",
+    "nowe": true
+  },
+  {
+    "id": "n_przemytnik",
+    "name": "Przemytnik",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 2,
+    "atk": 2,
+    "hp": 2,
+    "rarity": 1,
+    "tags": [],
+    "fx": "przemytnik",
+    "trig": "play",
+    "text": "Położenie: jeżeli masz co najmniej 5 monet, dobierz pirata z talii.",
+    "nowe": true
+  },
+  {
+    "id": "n_arcymag_chaosu",
+    "name": "Arcymag Chaosu",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 8,
+    "atk": 5,
+    "hp": 5,
+    "rarity": 3,
+    "tags": [],
+    "fx": "chaosSpells",
+    "trig": "play",
+    "text": "Położenie: rzuć losowe zaklęcie w losowy cel za każde zaklęcie zagrane przez Ciebie w tej grze.",
+    "nowe": true
+  },
+  {
+    "id": "n_wodz_poleglych",
+    "name": "Wódz Poległych",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 9,
+    "atk": 5,
+    "hp": 5,
+    "rarity": 3,
+    "tags": [],
+    "fx": "raiseWeterans",
+    "trig": "play",
+    "text": "Położenie: wskrześ każdą swoją jednostkę z Weteranem, która zginęła w tej grze.",
+    "nowe": true
+  },
+  {
+    "id": "n_szczurolap",
+    "name": "Szczurołap",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 3,
+    "atk": 1,
+    "hp": 2,
+    "rarity": 2,
+    "tags": [],
+    "fx": "szczurolap",
+    "trig": "passive",
+    "text": "Ta jednostka otrzymuje +1/+1 za każdego szczura, który zginął w tej grze.",
+    "nowe": true
+  },
+  {
+    "id": "n_hodowca",
+    "name": "Hodowca Szczurów",
+    "type": "unit",
+    "faction": "neutral",
+    "cost": 2,
+    "atk": 2,
+    "hp": 1,
+    "rarity": 1,
+    "tags": [],
+    "fx": "hodowca",
+    "trig": "play",
+    "text": "Położenie: przyzwij szczura.",
+    "refs": [
+      "c_szczur"
+    ],
+    "nowe": true
   }
 ]

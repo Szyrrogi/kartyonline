@@ -23,8 +23,9 @@ function randomAction(st, seat, r) {
   }
   if (st.pending) {
     if (st.pending.seat === seat) {
-      if (st.pending.kind === 'elem') return { type: 'pickTarget', uid: pick(st.pending.cands) };
+      if (st.pending.kind === 'elem' || st.pending.kind === 'sacrifice') return { type: 'pickTarget', uid: pick(st.pending.cands) };
       if (st.pending.kind === 'death') return { type: 'pickTarget', uid: pick(units).uid };
+      if (st.pending.kind === 'peek') return { type: 'peek', pick: r() < 0.5 ? 0 : 1 };
       return { type: 'order', order: [...st.pending.defenders].sort(() => r() - 0.5) };
     }
     return { type: 'end' };

@@ -67,7 +67,7 @@
 
   // Słowa kluczowe w opisie karty pogrubiamy (najdłuższe najpierw, żeby "Nieograniczony ruch" nie rozpadło się na części).
   const KEYWORDS = ['Nieograniczony ruch', 'Odporny na ataki z dystansu', 'Kontratak strzelecki', 'Atak z dystansu', 'Ataki dystansowe', 'Atak dystansowy',
-    'Ruchliwość', 'Tchórz', 'Ewoluuj', 'Ochrona', 'Ochronę', 'Wodnik', 'Moc zaklęć', 'Sztorm', 'sztorm', 'Odporny na podpalone pola', 'Kradzież życia', 'Weteran', 'Położenie', 'Moc specjalna', 'Pasywna', 'Przeładowanie', 'Zasięg', 'Ataki z dystansu'];
+    'Ruchliwość', 'Ukrycie', 'Tchórz', 'Ewoluuj', 'Ochrona', 'Ochronę', 'Wodnik', 'Moc zaklęć', 'Sztorm', 'sztorm', 'Odporny na podpalone pola', 'Kradzież życia', 'Weteran', 'Położenie', 'Moc specjalna', 'Pasywna', 'Przeładowanie', 'Zasięg', 'Ataki z dystansu'];
   // Odmiana w tekście karty -> hasło podstawowe (w panelu słów kluczowych zawsze mianownik).
   const KW_CANON = { 'Ochronę': 'Ochrona', 'sztorm': 'Sztorm' };
   const KW_RE = new RegExp('(' + KEYWORDS.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g');
@@ -124,6 +124,7 @@
     'Odporny na ataki z dystansu': 'Nie można jej zranić atakiem z dystansu.',
     'Tchórz': 'Gdy jest sama w rzędzie albo tylko z innymi Tchórzami, cofa się o jeden rząd w stronę Twojego muru (jeśli może).',
     'Weteran': 'Efekt uruchamia się po śmierci tej jednostki.',
+    'Ukrycie': 'Przeciwnik nie może atakować tej jednostki ani wybierać jej na cel efektów, dopóki ona sama nie zaatakuje. Losowe efekty (np. Zagłada) nadal mogą ją trafić.',
     'Położenie': 'Efekt uruchamia się, gdy jednostka zostaje wystawiona na pole bitwy.',
     'Moc specjalna': 'Aktywna zdolność: uruchamiasz ją kulą przy jednostce, zużywa jej akcję w turze.',
     'Pasywna': 'Efekt działa stale, bez aktywowania.',
@@ -133,8 +134,8 @@
     'Moc zaklęć': 'Zwiększa pogrubione liczby na zaklęciach i efektach o tyle, ile wynosi moc zaklęć.',
     'Kradzież życia': 'Zadane przez tę jednostkę obrażenia leczą ją o tyle samo (zmniejszają jej obrażenia w ataku).',
     'Odporny na podpalone pola': 'Nie otrzymuje obrażeń od podpalonego rzędu (efekt ognia).',
-    'Sztorm': 'Efekt wody na rzędzie: jednostki w nim dostają -1/-1 (Wodnik: +1/+1).',
-    'Wodnik': 'Gdy jej rząd jest zalany sztormem (efekt wody), ta jednostka dostaje +1/+1 zamiast -1/-1.',
+    'Sztorm': 'Efekt wody na rzędzie: jednostki w nim dostają -1/-1 (Wodnik N: +N/+N).',
+    'Wodnik': 'Wodnik N: gdy jej rząd jest zalany sztormem (efekt wody), ta jednostka dostaje +N/+N zamiast -1/-1.',
   };
   // Panel z prostokątami: każde słowo kluczowe z opisu karty z wyjaśnieniem.
   // Zagłada działa na przeciwnika i rośnie z każdym rzuceniem; 10. kończy grę.
@@ -211,6 +212,10 @@
     if (!s || typeof s !== 'object') s = newStore();
     const base = newStore();
     for (const k of Object.keys(base)) if (s[k] === undefined) s[k] = base[k];
+    // karty usunięte z gry znikają z kolekcji i z zapisanych talii
+    const known = (id) => DB[id] && !DB[id].hidden;
+    if (CARDS.length) for (const id of Object.keys(s.collection || {})) if (!known(id)) delete s.collection[id];
+    if (CARDS.length) for (const d of s.decks || []) { d.cards = (d.cards || []).filter(known); if (d.orb && !known(d.orb)) d.orb = null; }
     // nowe karty w aktualizacji dostają pełną liczbę kopii
     for (const c of CARDS) if (!c.hidden && s.collection[c.id] === undefined) s.collection[c.id] = R.limitOf(c);
     store = s;
@@ -950,7 +955,7 @@
   }
   function cardHay(c) {
     return [c.name, c.text || '', c.type === 'spell' ? 'zaklęcie' : 'jednostka',
-      c.faction ? R.FACTIONS[c.faction] : '', c.school ? R.SCHOOLS[c.school] : '', ...(c.tags || [])].join(' ');
+      c.faction ? R.FACTIONS[c.faction] : '', c.school ? R.SCHOOLS[c.school] : '', ...(c.tags || []), c.nowe ? 'nowe' : ''].join(' ');
   }
   function matchColl(c) {
     if (coll.type === 'unit' && c.type !== 'unit') return false;

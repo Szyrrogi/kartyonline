@@ -2101,3 +2101,20 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 
 /* tablet: przytrzymanie palca na karcie nie zaznacza tekstu ani nie otwiera menu systemu */
 .card, .bu, .deck-row, .coll-cell, [data-cids] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* Wkurzator: wybór karty na wierzch talii przeciwnika */
+.peek-modal { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 20px; }
+.peek-modal h3 { margin: 0; }
+.peek-row { display: flex; gap: 22px; }
+.peek-opt { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.peek-opt .peek-card { cursor: pointer; transition: transform .15s; }
+.peek-opt .peek-card:hover { transform: translateY(-6px) scale(1.03); }
+.peek-cap { font-size: 12px; opacity: .8; }
+
+/* Ukrycie: półprzezroczysta jednostka ze znacznikiem */
+.bu.ukryty { opacity: .72; filter: saturate(.7) brightness(.9); }
+.bu .ukryty-tag {
+  position: absolute; left: 50%; top: 22%; transform: translateX(-50%); z-index: 6; white-space: nowrap;
+  padding: 1px 6px; border-radius: 8px; font: 700 10px/1.4 system-ui, sans-serif; color: #e9e2ff;
+  background: rgba(35, 25, 60, .9); border: 1px solid #9b86d9; pointer-events: none;
+}

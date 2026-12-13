@@ -45,7 +45,7 @@ function randomDeck(rnd = Math.random) {
 function playCandidates(st, seat) {
   const out = [];
   const me = st.players[seat];
-  const enemies = Object.values(st.units).filter(u => u.owner !== seat && !DB[u.cid].tower);
+  const enemies = Object.values(st.units).filter(u => u.owner !== seat && !DB[u.cid].tower && !u.ukryty);
   const mine = Object.values(st.units).filter(u => u.owner === seat && !DB[u.cid].tower);
   const ownRows = [0, 1, 2, 3, 4, 5].filter(r => st.rows[r].owner === seat && st.rows[r].units.length < RULES.ROW_CAP);
   // najbardziej wysunięte rzędy najpierw
@@ -64,7 +64,7 @@ function playCandidates(st, seat) {
         if (c.fx === 'dmgUnit2') {
           const t = bestEnemy(u => stats(st, u).cur <= 2) || bestEnemy(() => true);
           if (t) out.push({ ...base, t: { uid: t.uid }, score: 20 + cost });
-        } else if (c.fx === 'armata' || c.fx === 'kapitan' || c.fx === 'hpEot3' || c.fx === 'bounceAny' || c.fx === 'bounceFriend' || c.fx === 'discardOwn' || c.fx === 'raise2' || c.fx === 'raise6' || c.fx === 'push2' || c.fx === 'destroyRanged') {
+        } else if (c.fx === 'armata' || c.fx === 'kapitan' || c.fx === 'hpEot3' || c.fx === 'bounceAny' || c.fx === 'bounceFriend' || c.fx === 'discardOwn' || c.fx === 'raise2' || c.fx === 'raise6' || c.fx === 'raise5' || c.fx === 'push2' || c.fx === 'destroyRanged') {
           continue; // wymagają wyborów, których bot nie robi
         } else {
           out.push({ ...base, score: 10 + cost * 2 + (c.trig === 'play' ? 1 : 0) });
@@ -74,11 +74,17 @@ function playCandidates(st, seat) {
       const add = (t, score) => out.push({ type: 'play', h, t, score });
       switch (c.fx) {
         case 'dmgUnit2': { const t = bestEnemy(u => stats(st, u).cur <= 2) || bestEnemy(() => true); if (t) add({ uid: t.uid }, 25); break; }
+        case 'dmg4Discard': case 'dmg3Coins3': { const t = bestEnemy(u => stats(st, u).cur <= 3) || bestEnemy(() => true); if (t) add({ uid: t.uid }, 16); break; }
         case 'dmgUnit9': { const t = bestEnemy(u => stats(st, u).cur <= 9) || null; if (t) add({ uid: t.uid }, 18); break; }
         case 'atk4': case 'shield': case 'evolve': case 'extraMove': case 'doubleDmg': {
           const t = bestMine(); if (t) add({ uid: t.uid }, 12); break;
         }
-        case 'dmgRow2': case 'fireRow': case 'waterRow': case 'forceAttack': {
+        case 'forceAttack': { // wroga jednostka z co najmniej jednym wrogim sąsiadem
+          const t = enemies.find(u => { const ids = st.rows[u.row].units; const i = ids.indexOf(u.uid); return [ids[i - 1], ids[i + 1]].some(id => id != null && st.units[id] && st.units[id].owner !== seat && !DB[st.units[id].cid].tower); });
+          if (t) add({ uid: t.uid }, 8);
+          break;
+        }
+        case 'dmgRow2': case 'fireRow': case 'waterRow': {
           const rows = [0, 1, 2, 3, 4, 5].filter(r => st.rows[r].units.some(id => st.units[id].owner !== seat));
           if (rows.length) add({ row: rows[0] }, 8);
           break;
@@ -102,7 +108,7 @@ function playCandidates(st, seat) {
 
 function abilityCandidates(st, seat) {
   const out = [];
-  const enemies = Object.values(st.units).filter(u => u.owner !== seat && !DB[u.cid].tower);
+  const enemies = Object.values(st.units).filter(u => u.owner !== seat && !DB[u.cid].tower && !u.ukryty);
   for (const u of Object.values(st.units)) {
     if (u.owner !== seat || !DB[u.cid].act || u.sick || u.used) continue;
     const fx = DB[u.cid].fx;
@@ -165,7 +171,7 @@ function moveCandidates(st, seat) {
 function pickAction(st, seat, level, rnd = Math.random) {
   if (st.phase === 'mulligan') return { type: 'keep' };
   if (st.pending && st.pending.kind === 'death' && st.pending.seat === seat) {
-    const enemies = Object.values(st.units).filter(u => u.owner !== seat && !DB[u.cid].tower);
+    const enemies = Object.values(st.units).filter(u => u.owner !== seat && !DB[u.cid].tower && !u.ukryty);
     const pool = enemies.length ? enemies : Object.values(st.units).filter(u => !DB[u.cid].tower);
     const score = (u) => (stats(st, u).cur <= st.pending.dmg ? 100 : 0) + stats(st, u).atk;
     pool.sort((x, y) => score(y) - score(x));
@@ -177,6 +183,17 @@ function pickAction(st, seat, level, rnd = Math.random) {
     pool.sort((x, y) => stats(st, y).atk - stats(st, x).atk);
     if (!pool.length) return null;
     return { type: 'pickTarget', uid: pool[0].uid };
+  }
+  if (st.pending && st.pending.kind === 'sacrifice' && st.pending.seat === seat) {
+    // poświęć najsłabszą jednostkę
+    const pool = st.pending.cands.map(uid => st.units[uid]).filter(Boolean);
+    pool.sort((x, y) => (stats(st, x).atk + stats(st, x).cur) - (stats(st, y).atk + stats(st, y).cur));
+    return { type: 'pickTarget', uid: pool[0].uid };
+  }
+  if (st.pending && st.pending.kind === 'peek' && st.pending.seat === seat) {
+    // na wierzch zostaw tańszą (słabszą) kartę przeciwnika
+    const [a, b] = st.pending.cards;
+    return { type: 'peek', pick: DB[a].cost <= DB[b].cost ? 0 : 1 };
   }
   if (st.pending && st.pending.kind === 'order' && st.pending.seat === seat) {
     const sorted = [...st.pending.defenders].sort((a, b) => stats(st, st.units[b]).cur - stats(st, st.units[a]).cur);

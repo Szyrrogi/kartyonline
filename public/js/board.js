@@ -86,7 +86,7 @@
       // Bez monet okno wyboru się nie pojawia (efekt przepada).
       case 'armata': return xMax > 0 ? [{ type: 'x', max: xMax, label: 'Armata: ile monet wydać?', preview: (v) => `Zadasz ${v} ${C.R.obrazenia(v)} wybranemu wrogowi` }, { type: 'unit', side: 'enemy', dmg: true }] : [];
       case 'kapitan': return xMax > 0 ? [{ type: 'x', max: xMax, label: 'Kapitan Piratów: ile monet wydać?', preview: (v) => `Kapitan dostanie +${v}/+${v}` }] : [];
-      case 'dmgUnit2': case 'dmgUnit9':
+      case 'dmgUnit2': case 'dmgUnit9': case 'dmg4Discard': case 'dmg3Coins3':
         return [{ type: 'unit', side: 'any', dmg: true }];
       case 'hpEot3': case 'bounceAny': case 'atk4': case 'doubleDmg':
         return [{ type: 'unit', side: 'any' }];
@@ -94,12 +94,15 @@
       case 'shield': case 'extraMove': case 'sacrifice': case 'hpEot4Friend': case 'plus4atk': case 'chimera':
         return [{ type: 'unit', side: 'friend' }];
       case 'bounceFriend': return [{ type: 'unit', side: 'friend', optional: true }];
-      case 'moveFriend': return [{ type: 'unit', side: 'friend' }, { type: 'row', own: true }];
+      case 'moveFriend': return [{ type: 'unit', side: 'any' }, { type: 'row', moveTo: true }];
       case 'destroyRanged': return [{ type: 'unit', side: 'enemy', ranged: true }];
       case 'push2': return [{ type: 'unit', side: 'enemy', multi: 2, optional: true }];
       case 'discardOwn': return [{ type: 'hand', optional: true }];
+      case 'swapDiscard': return isUnit ? [{ type: 'hand', optional: true }] : [];
+      case 'majtek': return isUnit ? [{ type: 'unit', side: 'friend', tag: 'Pirat', optional: true }] : [];
       case 'raise2': return [{ type: 'gy', max: 1, cost: 2 }];
       case 'raise6': return isUnit ? [{ type: 'gy', max: 1, cost: 6 }] : [{ type: 'row', own: true }, { type: 'gy', max: 1, cost: 6 }];
+      case 'raise5': return [{ type: 'row', own: true }, { type: 'gy', max: 1, cost: 5 }];
       case 'archaniol': return isUnit ? [{ type: 'gy', max: 1, cost: 5, optional: true }] : [];
       case 'kopista': return isUnit ? [{ type: 'unit', side: 'friend', optional: true }] : [];
       case 'szaman': return isUnit ? [{ type: 'unit', side: 'friend' }] : [];
@@ -108,7 +111,8 @@
       case 'summonRandom4': case 'summonDeck3': return [{ type: 'row', own: true }];
       case 'waterRow': case 'fireRow': case 'sztorm': return [{ type: 'row', min: 1, max: 4 }];
       case 'zablokuj': return [{ type: 'unit', side: 'enemy' }];
-      case 'dmgRow2': case 'forceAttack': case 'retreatRow': case 'advanceRow': return [{ type: 'row' }];
+      case 'forceAttack': return [{ type: 'unit', side: 'any' }];
+      case 'dmgRow2': case 'retreatRow': case 'advanceRow': return [{ type: 'row' }];
       default: return [];
     }
   }
@@ -126,6 +130,12 @@
   function rowCandidate(step, r) {
     if (step.type !== 'row') return false;
     if (step.own) return rowOf(r).owner === seat && rowOf(r).units.length < 6;
+    if (step.moveTo) { // Wodne Wrota: rząd z miejscem, bez jednostek drugiej strony
+      const mv = build && build.t.uid != null ? unitById(build.t.uid) : null;
+      if (!mv || r === mv.row) return false;
+      const units = rowOf(r).units;
+      return units.length < 6 && !units.some(x => x.owner !== mv.owner);
+    }
     if (step.min != null) return r >= step.min && r <= step.max;
     return true;
   }
@@ -136,6 +146,8 @@
     if (step.side === 'enemy' && u.owner === seat) return false;
     if (step.side === 'friend' && u.owner !== seat) return false;
     if (step.ranged && !u.ranged) return false;
+    if (step.tag && !((C.DB[u.cid] && C.DB[u.cid].tags) || []).includes(step.tag)) return false;
+    if (u.ukryty && u.owner !== seat) return false; // Ukrycie: wroga ukryta jednostka nie jest celem
     if (build && build.t.uids && build.t.uids.includes(u.uid)) return false;
     return true;
   }
@@ -163,7 +175,7 @@
     return true;
   }
   function canAttackUnit(u, t) {
-    if (!u || u.sick || u.used || t.owner === seat) return false;
+    if (!u || u.sick || u.used || t.owner === seat || t.ukryty) return false;
     return Math.abs(u.row - t.row) <= u.range;
   }
 
@@ -361,12 +373,12 @@
   function pickable(u) {
     if (!V.pending || !V.pending.mine) return false;
     if (V.pending.kind === 'death') return true;
-    return V.pending.kind === 'elem' && (V.pending.cands || []).includes(u.uid);
+    return (V.pending.kind === 'elem' || V.pending.kind === 'sacrifice') && (V.pending.cands || []).includes(u.uid);
   }
   function handleUnitClick(u, ev) {
     // Wystawianie jednostki: kliknięcie w kartę w rzędzie to wybór miejsca przed/za nią.
     if (build && cur() && cur().type === 'row' && rowCandidate(cur(), u.row)) { handleRowClick(u.row, ev); return; }
-    if (V.pending && (V.pending.kind === 'death' || V.pending.kind === 'elem')) {
+    if (V.pending && (V.pending.kind === 'death' || V.pending.kind === 'elem' || V.pending.kind === 'sacrifice')) {
       if (pickable(u)) send({ type: 'pickTarget', uid: u.uid });
       return;
     }
@@ -653,7 +665,7 @@
     };
     return R[V.winReason] || (win ? 'Wygrałeś!' : 'Przegrałeś.');
   }
-  const HIST_ICON = { zaglada: ['🌑', 'zaglada'], mill: ['🗑', 'die'], fx: ['✦', 'fx'], play: ['🃏', 'play'], spell: ['✨', 'spell'], move: ['➤', 'move'], dmg: ['💥', 'dmg'], die: ['💀', 'die'], capture: ['🚩', 'capture'], wall: ['🧱', 'wall'], summon: ['⬆', 'summon'], bounce: ['↩', 'bounce'], shield: ['🛡', 'shield'] };
+  const HIST_ICON = { zaglada: ['🌑', 'zaglada'], mill: ['🗑', 'die'], discard: ['🗑', 'die'], fx: ['✦', 'fx'], play: ['🃏', 'play'], spell: ['✨', 'spell'], move: ['➤', 'move'], dmg: ['💥', 'dmg'], die: ['💀', 'die'], capture: ['🚩', 'capture'], wall: ['🧱', 'wall'], summon: ['⬆', 'summon'], bounce: ['↩', 'bounce'], shield: ['🛡', 'shield'] };
   function histEntries(events, nameOf, cidOf) {
     const out = [];
     for (const ev of events || []) {
@@ -673,6 +685,7 @@
       else if (ev.k === 'shield') text = `${nameOf(ev.uid)} – osłona`;
       else if (ev.k === 'fx') text = `${who}: efekt ${cardName(ev.cid)}${ev.taktyk ? ' (Taktyk)' : ''}`;
       else if (ev.k === 'mill') text = `${ev.by ? cardName(ev.by) + ' odrzuca' : 'Odrzucono'} z talii ${ev.seat === seat ? 'Twojej' : 'wroga'}: ${cardName(ev.cid)}`;
+      else if (ev.k === 'discard') text = `${who} odrzuca: ${cardName(ev.cid)}`;
       else if (ev.k === 'zaglada') text = `Zagłada ${ev.n}/${ev.max} na ${ev.seat === seat ? 'Ciebie' : 'wroga'}`;
       const cids = ev.cid ? [ev.cid] : (ev.uid != null && cidOf && cidOf(ev.uid) ? [cidOf(ev.uid)] : []);
       out.push({ icon: meta[0], cls: meta[1], text, cids, who: ev.seat === seat ? 'me' : 'opp' });
@@ -844,6 +857,7 @@
     const node = C.cardEl(u.cid, { small: true });
     node.classList.add('bu', u.owner === seat ? 'mine' : 'theirs');
     if (u.sick) node.classList.add('sick');
+    if (u.ukryty) { node.classList.add('ukryty'); node.append(E('div', { class: 'ukryty-tag', text: '👁 ukryta' })); }
     if (u.silenced) { node.classList.add('silenced'); node.append(E('div', { class: 'silenced-tag', text: '🔇 wyciszona' })); } // Zablokuj Jednostkę: bez efektów
     if (u.used) node.classList.add('used');
     if (u.owner === seat && myTurn() && !u.sick) {
@@ -895,6 +909,11 @@
       bar.append(E('span', { class: 'status', text: V.pending.mine ? `Weteran: wybierz jednostkę, która dostaje ${V.pending.dmg} ${window.RULES.obrazenia(V.pending.dmg)}` : 'Przeciwnik wybiera cel Weterana…' }));
     } else if (V.pending && V.pending.kind === 'elem') {
       bar.append(E('span', { class: 'status', text: V.pending.mine ? (V.pending.el === 'ogien' ? `Żywiołak ognia: wybierz wrogą jednostkę, która dostaje ${V.pending.x} ${window.RULES.obrazenia(V.pending.x)}` : 'Żywiołak powietrza: wybierz wrogą jednostkę, która wraca do ręki') : 'Przeciwnik wybiera cel żywiołaka…' }));
+    } else if (V.pending && V.pending.kind === 'sacrifice') {
+      bar.append(E('span', { class: 'status', text: V.pending.mine ? 'Rząd jest pełny: wybierz jednostkę, którą poświęcasz (z tego rzędu albo przesuwaną)' : 'Przeciwnik wybiera, kogo poświęcić…' }));
+    } else if (V.pending && V.pending.kind === 'peek') {
+      bar.append(E('span', { class: 'status', text: V.pending.mine ? 'Wkurzator: wybierz kartę, która zostanie na wierzchu talii przeciwnika' : 'Przeciwnik podgląda Twoją talię…' }));
+      if (V.pending.mine) bar.append(E('button', { class: 'primary', text: 'Pokaż karty', onclick: () => showPeek() }));
     } else if (V.pending && V.pending.kind === 'order' && V.pending.mine) {
       bar.append(E('span', { class: 'status', text: 'Wybierz kolejność kontrataku' }));
       bar.append(E('button', { class: 'primary', text: 'Pokaż wybór', onclick: () => { orderOpen = true; orderPick = orderPick || []; showOrder(); } }));
@@ -1063,8 +1082,30 @@
       E('div', { class: 'row' }, E('button', { text: 'Zamknij', onclick: C.closeModal }))));
   }
 
+  // Wkurzator: okno z 2 kartami z wierzchu talii przeciwnika – kliknięta zostaje na wierzchu, druga idzie na spód.
+  let peekOpen = false;
+  function showPeek() {
+    const p = V.pending;
+    if (!p || p.kind !== 'peek' || !p.mine || !(p.cards || []).length) return;
+    peekOpen = true;
+    const pickBtn = (i) => {
+      const card = C.cardEl(p.cards[i], {});
+      card.classList.add('clickable', 'peek-card');
+      card.onclick = () => { peekOpen = false; C.closeModal(); C.send({ type: 'peek', pick: i }); };
+      return E('div', { class: 'peek-opt' }, card, E('div', { class: 'peek-cap', text: i === 0 ? 'wierzch talii' : 'druga od góry' }));
+    };
+    C.openModal(E('div', { class: 'peek-modal' },
+      E('h3', { text: 'Wkurzator' }),
+      E('p', { class: 'muted', text: 'Kliknij kartę, która zostanie na wierzchu talii przeciwnika. Druga trafi na spód.' }),
+      E('div', { class: 'peek-row' }, pickBtn(0), pickBtn(1))));
+  }
   function renderOrderModal() {
     const p = V.pending;
+    if (p && p.kind === 'peek' && p.mine) {
+      const hidden = document.getElementById('modal').classList.contains('hidden');
+      if (!peekOpen || hidden) showPeek();
+      return;
+    } else if (peekOpen) { peekOpen = false; C.closeModal(); }
     if (p && p.kind === 'order' && p.mine) {
       // okno otwiera się ponownie, jeśli gracz je zamknął kliknięciem w tło
       const hidden = document.getElementById('modal').classList.contains('hidden');

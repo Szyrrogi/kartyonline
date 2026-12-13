@@ -57,7 +57,7 @@ test('deck validation: size, limits, faction and school', () => {
   // jednostka z innej frakcji
   assert.match(RULES.validateDeck(db, { ...base, cards: twenty(['d_bokser']) }), /frakcji/);
   // poprawna talia: neutralne + frakcja + szkoła
-  const ok = ['n_imp', 'n_imp', 'n_imp', 'h_chlop', 'h_chlop', 'h_chlop', 'h_giermek', 'h_giermek', 'h_giermek',
+  const ok = ['n_imp', 'n_imp', 'n_imp', 'h_chlop', 'h_chlop', 'h_chlop', 'h_jaskolka', 'h_jaskolka', 'h_jaskolka',
     'n_gargoyl', 'n_gargoyl', 'n_gargoyl', 's_w6', 's_w6', 's_w2', 's_w2', 'h_kusznik', 'h_kusznik', 'h_kusznik', 'n_pirat'];
   assert.equal(RULES.validateDeck(db, { ...base, cards: ok }), null);
 });
@@ -153,11 +153,11 @@ test('melee attack: counterattack from survivor, ranged attack: no counter', () 
   assert.equal(r.state.units[b.uid], undefined, 'furiat zginął');
   // ranged attacker gets no counter from a melee unit
   st = started();
-  const ranged = put(st, 'n_sukup', 0, 1);   // 2/3 dystans, z dwóch rzędów (nie z bliska)
+  const ranged = put(st, 'n_sukup', 0, 1);   // 3/3 dystans, z dwóch rzędów (nie z bliska)
   const melee = put(st, 'n_konik', 1, 3);    // 4/4 wręcz
   r = act(st, 0, { type: 'attack', uid: ranged.uid, target: melee.uid });
   assert.equal(r.state.units[ranged.uid].dmg, 0, 'brak kontrataku');
-  assert.equal(r.state.units[melee.uid].dmg, 2);
+  assert.equal(r.state.units[melee.uid].dmg, 3);
 });
 
 test('melee attacker takes counter damage', () => {
@@ -193,7 +193,7 @@ test('group attack: two 1/1 attack a 1/2; the target counterattacks the attacker
   let st = started();
   const a1 = put(st, 'c_szczur', 0, 2);      // 1/1
   const a2 = put(st, 'c_szczur', 0, 2);      // 1/1
-  const target = put(st, 'h_giermek', 1, 3); // 1/2
+  const target = put(st, 'c_trup', 1, 3); // 1/2
   st = act(st, 0, { type: 'group', uids: [a1.uid, a2.uid], target: target.uid }).state;
   assert.ok(st.pending, 'obrońca wybiera kolejność (kolejność zmienia wynik)');
   assert.equal(st.pending.kind, 'order');
@@ -278,14 +278,14 @@ test('Dżin attacks with its current HP', () => {
   assert.equal(stats(st, big).atk, 5);
 });
 
-test('Wilk: +1 attack per other own wolf, enemy wolves do not count', () => {
+test('Wilk: +2 attack per other own wolf, enemy wolves do not count', () => {
   const st = started();
   const w1 = put(st, 'b_wilk', 0, 2);
   const base = stats(st, w1).atk;
   put(st, 'b_wilk', 1, 3);            // wróg: nie liczy się
   assert.equal(stats(st, w1).atk, base);
-  put(st, 'b_wilk', 0, 2);            // własny wilk: +1
-  assert.equal(stats(st, w1).atk, base + 1);
+  put(st, 'b_wilk', 0, 2);            // własny wilk: +2
+  assert.equal(stats(st, w1).atk, base + 2);
 });
 
 test('Pustynny Przewodnik: +3/3 only when 3 Przewodnicy stand in the same row', () => {
@@ -496,7 +496,7 @@ test('group attack: ranged attacker adds to the total but gets no counter and is
   let st = started();
   const melee = put(st, 'c_szczur', 0, 2);        // 1/1 wręcz
   const ranged = put(st, 'h_lucznik', 0, 1);      // 2/1 dystansowy, z dwóch rzędów
-  const target = put(st, 'h_giermek', 1, 3);      // 1/2
+  const target = put(st, 'c_trup', 1, 3);      // 1/2
   st = act(st, 0, { type: 'group', uids: [melee.uid, ranged.uid], target: target.uid }).state;
   // tylko jeden atakujący wręcz – kolejność nie zmienia wyniku, okno się nie pojawia
   assert.equal(st.pending, null);
@@ -648,10 +648,11 @@ test('Ruchliwość: a unit that moved survives the end of the turn', () => {
 test('Żmij many gets +1 attack for each spell its owner plays', () => {
   let st = started();
   const zmij = put(st, 'k_zmij', 0, 2);
+  const foe = put(st, 'd_duzy', 1, 3);    // cel zaklęcia (Żmij ma tylko 2 zdrowia)
   st.players[0].hand.push({ iid: 8801, cid: 's_f1' });
   giveMana(st, 0, 5);
   const idx = st.players[0].hand.findIndex(c => c.cid === 's_f1');
-  st = act(st, 0, { type: 'play', h: idx, t: { uid: st.rows[3].units[0] ?? zmij.uid } }).state;
+  st = act(st, 0, { type: 'play', h: idx, t: { uid: foe.uid } }).state;
   assert.equal(st.units[zmij.uid].permA, 1);
 });
 
@@ -814,7 +815,7 @@ test('Czarodziej Zagłady: casts one zagłada per unique cost of earlier spells'
   st.players[p].spellCosts = [1, 1, 2, 4];   // trzy różne koszty
   const e = put(st, 'n_mim', 1 - p, row, { permH: 20 });
   st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'k_czarodziej' });
-  giveMana(st, p, 8);
+  giveMana(st, p, 9);
   const wall0 = st.players[1 - p].wall;
   st = act(st, p, { type: 'play', h: 0, row }).state;
   // 3 zagłady (k=1,2,3): 1·1 + 2·2 + 3·3 = 14, rozłożone losowo między jednostkę i mur
@@ -884,10 +885,10 @@ test('Wodna Dobra draws the first card of cost 6-8 from the deck', () => {
   assert.ok(st.players[p].hand.some(i => i.cid === 'b_profesor'));
 });
 
-test('Głębinowa Dobra draws up to 3 cards of cost 6-8 from the deck', () => {
+test('Głębinowa Dobra draws one card each of cost 6, 7 and 8', () => {
   let st = started();
   const p = st.active;
-  for (let i = 0; i < 4; i++) st.players[p].deck.push({ iid: st.nextIid++, cid: 'b_profesor' });
+  for (const cid of ['b_profesor', 'b_profesor', 'n_laki', 'n_kapitan']) st.players[p].deck.push({ iid: st.nextIid++, cid });
   st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_w8' });
   giveMana(st, p, 3);
   const deckBefore = st.players[p].deck.length;
@@ -1315,4 +1316,246 @@ test('No cards in hand, deck or on the board loses the game', () => {
   assert.equal(r.state.phase, 'over');
   assert.equal(r.state.winner, 1 - p);
   assert.equal(r.state.winReason, 'pustka');
+});
+
+test('Wkurzator: peek 2 enemy cards, chosen stays on top, the other goes to the bottom', () => {
+  for (const pick of [0, 1]) {
+    let st = started();
+    const p = st.active;
+    const od = st.players[1 - p].deck;
+    const top = od[od.length - 1].cid, second = od[od.length - 2].cid, bottom0 = od[0].cid;
+    st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'n_wkurzator' });
+    giveMana(st, p, 20);
+    st = act(st, p, { type: 'play', h: 0, row: p === 0 ? 1 : 4, t: {} }).state;
+    assert.equal(st.pending.kind, 'peek');
+    assert.deepEqual(view(st, p).pending.cards, [top, second]);
+    assert.deepEqual(view(st, 1 - p).pending.cards, [], 'przeciwnik nie widzi kart');
+    st = act(st, p, { type: 'peek', pick }).state;
+    const d = st.players[1 - p].deck;
+    assert.equal(st.pending, null);
+    assert.equal(d[d.length - 1].cid, pick === 0 ? top : second);
+    assert.equal(d[0].cid, pick === 0 ? second : top);
+    assert.equal(d[1].cid, bottom0);
+  }
+});
+
+test('Balance: Twardy Mur +4 twice, Rozpędzenie Burzy draws, Głębinowa Dobra draws 6, 7 and 8', () => {
+  let st = started();
+  const p = st.active;
+  const w0 = st.players[p].wall;
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_e1' });
+  giveMana(st, p, 30);
+  st = act(st, p, { type: 'play', h: 0, t: {} }).state;
+  assert.equal(st.players[p].wall, w0 + 8);
+  const h0 = st.players[p].hand.length;
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_a2' });
+  st = act(st, p, { type: 'play', h: 0, t: {} }).state;
+  assert.equal(st.players[p].hand.length, h0 + 1, 'zagrana karta wraca liczbowo dobraną');
+  st.players[p].deck = ['c_smierc', 'n_czart', 'n_laki', 'n_kapitan', 'h_chlop'].map(cid => ({ iid: st.nextIid++, cid }));
+  st.players[p].hand = [{ iid: st.nextIid++, cid: 's_w8' }];
+  st = act(st, p, { type: 'play', h: 0, t: {} }).state;
+  const costs = st.players[p].hand.map(i => DB[i.cid].cost).sort((a, b) => a - b);
+  assert.deepEqual(costs, [6, 7, 8], 'po jednej karcie za 6, 7 i 8');
+});
+
+test('Balance: Mag Życia does not buff itself, two Mages buff each other', () => {
+  let st = started();
+  const p = st.active, r = p === 0 ? 1 : 4;
+  const m1 = put(st, 'n_mag1hp', p, r);
+  assert.equal(stats(st, m1).hp, 1, 'sam sobie nie daje');
+  const m2 = put(st, 'n_mag1hp', p, r);
+  assert.equal(stats(st, m1).hp, 4);
+  assert.equal(stats(st, m2).hp, 4);
+});
+
+test('Balance: Żelazne Łańcuchy make the unit hit both neighbours; Wodne Wrota moves an enemy unit', () => {
+  let st = started();
+  const p = st.active, r = p === 0 ? 3 : 2;
+  const a = put(st, 'd_duzy', 1 - p, r), b = put(st, 'c_smierc', 1 - p, r), c = put(st, 'n_laki', 1 - p, r);
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_e5' });
+  giveMana(st, p, 30);
+  st = act(st, p, { type: 'play', h: 0, t: { uid: b.uid } }).state;
+  assert.equal(st.units[a.uid].dmg, 6);
+  assert.equal(st.units[c.uid].dmg, 6);
+  // Wodne Wrota: wroga jednostka do pustego rzędu
+  const empty = st.rows.findIndex((row, i) => !row.units.length && i > 0 && i < 5);
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_w4' });
+  const r2 = act(st, p, { type: 'play', h: 0, t: { uid: a.uid, row: empty } });
+  assert.ok(r2.ok, r2.error);
+  assert.equal(r2.state.units[a.uid].row, empty);
+});
+
+test('Push into a full row: the owner chooses which unit to sacrifice', () => {
+  for (const chooseMover of [false, true]) {
+    let st = started();
+    const p = st.active;
+    const from = p === 0 ? 3 : 2, to = p === 0 ? 4 : 1; // odpychamy w stronę muru wroga
+    const mover = put(st, 'd_duzy', 1 - p, from);
+    const full = [];
+    while (st.rows[to].units.length < 6) full.push(put(st, 'c_trup', 1 - p, to));
+    st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'd_odpychacz' });
+    giveMana(st, p, 20);
+    st = act(st, p, { type: 'play', h: 0, row: p === 0 ? 1 : 4, t: { uids: [mover.uid] } }).state;
+    assert.equal(st.pending.kind, 'sacrifice');
+    assert.equal(st.pending.seat, 1 - p, 'wybiera właściciel odepchniętej jednostki');
+    assert.ok(st.pending.cands.includes(mover.uid) && st.pending.cands.includes(full[0].uid));
+    const victim = chooseMover ? mover.uid : full[0].uid;
+    st = act(st, 1 - p, { type: 'pickTarget', uid: victim }).state;
+    assert.equal(st.pending, null);
+    assert.equal(st.units[victim], undefined, 'poświęcona ginie');
+    if (!chooseMover) assert.equal(st.units[mover.uid].row, to, 'odepchnięta wchodzi na zwolnione miejsce');
+  }
+});
+
+// ---------- nowe karty ----------
+const playCard = (st, p, cid, extra = {}) => {
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid });
+  giveMana(st, p, 30);
+  return act(st, p, { type: 'play', h: 0, ...extra });
+};
+const homeRow = (p) => (p === 0 ? 1 : 4);
+// dowolna udana akcja kończy się usunięciem martwych jednostek (koniec tury najpierw leczy)
+const tick = (st, p) => playCard(st, p, 's_e1', { t: {} }).state;
+
+test('New: Pająk lays an egg; the egg (Tchórz) summons a Pająk when it dies', () => {
+  let st = started();
+  const p = st.active;
+  st = playCard(st, p, 'c_pajak', { row: homeRow(p), t: {} }).state;
+  const egg = Object.values(st.units).find(u => u.cid === 'c_jajo_pajaka');
+  assert.ok(egg);
+  egg.dmg = 99;
+  st = tick(st, p);
+  assert.equal(Object.values(st.units).filter(u => u.cid === 'c_pajak').length, 2);
+});
+
+test('New: Chłop Weteran gives a coin; Skrytobójca is hidden and gets 3 coins for a kill', () => {
+  let st = started();
+  const p = st.active;
+  const ch = put(st, 'h_chlop', p, 2);
+  const c0 = st.players[p].coins || 0;
+  ch.dmg = 99;
+  st = tick(st, p);
+  assert.equal(st.players[p].coins, c0 + 1);
+  st = started();
+  const q = st.active;
+  const sk = put(st, 'n_skrytobojca', 1 - q, q === 0 ? 3 : 2);
+  sk.ukryty = true;
+  const a = put(st, 'd_duzy', q, q === 0 ? 2 : 3); a.sick = false;
+  assert.equal(applyAction(st, q, { type: 'attack', uid: a.uid, target: sk.uid }).ok, false, 'ukrytej nie można zaatakować');
+  assert.equal(view(st, q).rows.flatMap(r => r.units).find(u => u.uid === sk.uid).ukryty, true);
+  // ukryty atakuje i zabija – traci ukrycie, właściciel dostaje 3 monety
+  st.active = 1 - q;
+  sk.sick = false;
+  const weak = put(st, 'c_trup', q, q === 0 ? 2 : 3);
+  const coins0 = st.players[1 - q].coins || 0;
+  const r = act(st, 1 - q, { type: 'attack', uid: sk.uid, target: weak.uid });
+  assert.ok(r.ok, r.error);
+  assert.equal(r.state.players[1 - q].coins, coins0 + 3);
+  assert.equal(r.state.units[sk.uid].ukryty, false);
+});
+
+test('New: Kraken Wodnik 3 in a storm, Bosman with 4 coins, Szczurołap counts dead rats', () => {
+  let st = started();
+  const p = st.active;
+  const k = put(st, 'n_kraken', p, 2);
+  st.weather[2] = ['water'];
+  assert.equal(stats(st, k).atk, 4);
+  const b = put(st, 'n_bosman', p, 1);
+  st.players[p].coins = 3; assert.equal(stats(st, b).atk, 3);
+  st.players[p].coins = 4; assert.equal(stats(st, b).atk, 4);
+  const sl = put(st, 'n_szczurolap', p, 1);
+  const rat = put(st, 'c_szczur', 1 - p, p === 0 ? 3 : 2);
+  rat.dmg = 99;
+  st = tick(st, p);
+  assert.equal(stats(st, st.units[sl.uid]).atk, 2);
+});
+
+test('New: Grabarz draws on discard; Mściwy Duch returns when discarded; Głodny Upiór discards 2', () => {
+  let st = started();
+  const p = st.active;
+  put(st, 'c_grabarz', p, homeRow(p));
+  st.players[p].hand = [{ iid: st.nextIid++, cid: 'c_mscisciel' }]; // odrzuci Ducha, Grabarz dobierze, potem odrzuci dobraną
+  const deck0 = st.players[p].deck.length;
+  st = playCard(st, p, 'c_upior_glodny', { row: homeRow(p), t: {} }).state;
+  assert.ok(Object.values(st.units).some(u => u.cid === 'c_mscisciel' && u.owner === p), 'Mściwy Duch wrócił na planszę');
+  assert.equal(st.players[p].deck.length, deck0 - 2, 'Grabarz: 2 dobrania');
+});
+
+test('New: Złodziej Cieni swaps a card for a cheaper copy from the enemy deck', () => {
+  let st = started();
+  const p = st.active;
+  st.players[1 - p].deck = [{ iid: st.nextIid++, cid: 'n_laki' }];
+  st.players[p].hand = [{ iid: st.nextIid++, cid: 'h_aniol' }]; // koszt 7
+  st = playCard(st, p, 'c_zlodziej_cieni', { row: homeRow(p), t: { h: 0 } }).state;
+  const got = st.players[p].hand.find(i => i.cid === 'n_laki');
+  assert.ok(got, 'kopia z talii wroga');
+  assert.equal(view(st, p).me.hand.find(i => i.cid === 'n_laki').cost, 5);
+  assert.equal(st.players[1 - p].deck.length, 1, 'talia wroga nietknięta');
+});
+
+test('New: Przypływ Mocy, Wielka Wymiana, Rabunkowy Wicher, Płomień Ofiarny', () => {
+  let st = started();
+  const p = st.active;
+  st.players[p].hand = [{ iid: st.nextIid++, cid: 'h_chlop' }, { iid: st.nextIid++, cid: 'h_chlop' }];
+  st = playCard(st, p, 's_w_przyplyw', { t: {} }).state;
+  assert.equal(st.players[p].mana, 9);
+  assert.equal(st.players[p].hand.length, 0);
+  st.players[p].hand = [{ iid: st.nextIid++, cid: 'h_chlop' }, { iid: st.nextIid++, cid: 'h_chlop' }, { iid: st.nextIid++, cid: 'h_chlop' }];
+  const c0 = st.players[p].coins || 0;
+  st = playCard(st, p, 's_e_wymiana', { t: {} }).state;
+  assert.equal(st.players[p].hand.length, 3);
+  assert.equal(st.players[p].coins, c0 + 3);
+  const foe = put(st, 'd_duzy', 1 - p, p === 0 ? 3 : 2);
+  st = playCard(st, p, 's_a_rabunek', { t: { uid: foe.uid } }).state;
+  assert.equal(st.units[foe.uid].dmg, 3);
+  assert.equal(st.players[p].coins, c0 + 6);
+  const h0 = st.players[p].hand.length;
+  st = playCard(st, p, 's_f_ofiara', { t: { uid: foe.uid } }).state;
+  assert.equal(st.units[foe.uid], undefined, 'Troll 7 HP: 3 + 4');
+  assert.equal(st.players[p].hand.length, h0 - 1, 'odrzucona losowa karta');
+});
+
+test('New: Panda gives the other player a copy of each spell', () => {
+  let st = started();
+  const p = st.active;
+  put(st, 'n_panda', 1 - p, p === 0 ? 4 : 1);
+  const h0 = st.players[1 - p].hand.length;
+  st = playCard(st, p, 's_e1', { t: {} }).state;
+  assert.equal(st.players[1 - p].hand.length, h0 + 1);
+  assert.equal(st.players[1 - p].hand[st.players[1 - p].hand.length - 1].cid, 's_e1');
+});
+
+test('New: Majtek buffs a pirate, Przemytnik draws a pirate with 5 coins, Hodowca summons a rat', () => {
+  let st = started();
+  const p = st.active;
+  const pir = put(st, 'n_pirat', p, homeRow(p));
+  st = playCard(st, p, 'n_majtek', { row: homeRow(p), t: { uid: pir.uid } }).state;
+  assert.equal(stats(st, st.units[pir.uid]).atk, 2);
+  st.players[p].coins = 5;
+  st.players[p].deck.unshift({ iid: st.nextIid++, cid: 'n_bosman' });
+  st = playCard(st, p, 'n_przemytnik', { row: homeRow(p), t: {} }).state;
+  assert.ok(st.players[p].hand.some(i => i.cid === 'n_bosman'));
+  st = playCard(st, p, 'n_hodowca', { row: homeRow(p), t: {} }).state;
+  assert.ok(Object.values(st.units).some(u => u.cid === 'c_szczur' && u.owner === p));
+});
+
+test('New: Wódz Poległych raises own Weteran units; Arcymag Chaosu casts a spell per spell played', () => {
+  let st = started();
+  const p = st.active;
+  st.players[p].gy = [{ iid: st.nextIid++, cid: 'n_szlam' }, { iid: st.nextIid++, cid: 'h_chlop' }, { iid: st.nextIid++, cid: 'd_duzy' }];
+  st = playCard(st, p, 'n_wodz_poleglych', { row: homeRow(p), t: {} }).state;
+  const mine = Object.values(st.units).filter(u => u.owner === p).map(u => u.cid);
+  assert.ok(mine.includes('n_szlam') && mine.includes('h_chlop'));
+  assert.ok(!mine.includes('d_duzy'));
+  st.players[p].spellCosts = [1, 2, 3];
+  const r = playCard(st, p, 'n_arcymag_chaosu', { row: p === 0 ? 2 : 3, t: {} });
+  assert.ok(r.ok, r.error);
+  assert.ok(r.events.filter(e => e.k === 'spell').length >= 1, 'rzuca losowe zaklęcia');
+});
+
+test('New cards are marked as nowe; Kapitan Piratów has no Wodnik', () => {
+  const ids = ['n_kraken', 's_f_ofiara', 'c_upior_glodny', 'c_zlodziej_cieni', 'c_grabarz', 'c_mscisciel', 's_w_przyplyw', 's_e_wymiana',
+    'n_skrytobojca', 's_a_rabunek', 'n_panda', 'n_bosman', 'n_majtek', 'n_przemytnik', 'n_arcymag_chaosu', 'n_wodz_poleglych', 'n_szczurolap', 'n_hodowca'];
+  for (const id of ids) assert.equal(DB[id].nowe, true, id);
+  assert.ok(!DB.n_kapitan.wodnik);
 });

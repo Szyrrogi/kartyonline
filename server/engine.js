@@ -98,12 +98,39 @@ function relocate(st, u, to) {
   return true;
 }
 
+// Wymuszony ruch (odepchnięcie, przyciągnięcie). Gdy rząd docelowy tej samej strony jest pełny,
+// właściciel wybiera jednostkę, którą poświęca (z tego rzędu albo przesuwaną) – kolejka decyzji 'sacrifice'.
+function forceMove(st, u, to) {
+  if (!u || isTower(u) || to < 0 || to >= ROWS || to === u.row) return;
+  if (relocate(st, u, to)) return;
+  const row = st.rows[to];
+  if (row.units.some(id => st.units[id] && st.units[id].owner !== u.owner)) return; // obca strona lub mur wroga blokuje
+  if (row.units.length < ROW_CAP) return;
+  st.pushQueue = st.pushQueue || [];
+  st.pushQueue.push({ uid: u.uid, to });
+  nextSacrifice(st);
+}
+function nextSacrifice(st) {
+  while (!st.pending && st.pushQueue && st.pushQueue.length) {
+    const q = st.pushQueue.shift();
+    const u = st.units[q.uid];
+    if (!u) continue;
+    if (relocate(st, u, q.to)) continue; // w międzyczasie zwolniło się miejsce
+    const row = st.rows[q.to];
+    if (row.units.some(id => st.units[id] && st.units[id].owner !== u.owner)) continue;
+    const cands = row.units.filter(id => st.units[id] && !isTower(st.units[id])).concat(u.uid);
+    st.pending = { kind: 'sacrifice', seat: u.owner, uid: u.uid, to: q.to, cands };
+    log(st, `${st.players[u.owner].name}: rząd pełny – wybiera jednostkę do poświęcenia`);
+  }
+}
+
 function mkUnit(st, inst, owner, row, pos) {
+  const ukr = !!DB[inst.cid].ukrycie; // Ukrycie: ustawiane także przy zagraniu z ręki
   const u = {
     uid: st.nextUid++, iid: inst.iid, cid: inst.cid, owner, row,
     dmg: 0, permA: 0, permH: 0, eotA: 0, eotH: 0,
     sick: true, used: false, moves: 0, moveAllow: 0, movedDist: 0,
-    shield: false, doubleDmg: false,
+    shield: false, doubleDmg: false, ukryty: ukr,
   };
   st.units[u.uid] = u;
   const list = st.rows[row].units;
@@ -122,6 +149,7 @@ function summonAt(st, seat, inst, row, ev, strict = false) {
   if (r == null) return null;
   const u = mkUnit(st, inst, seat, r);
   // Przeklęty Pirat: każde wskrzeszenie dokłada na stałe +1/+1 (licznik wędruje z kartą przez cmentarz).
+  if (DB[inst.cid].ukrycie) u.ukryty = true;
   if (inst.fromGy && DB[inst.cid].fx === 'przeklety') { const n = (inst.revives || 0) + 1; u.revives = n; u.permA += n; u.permH += n; }
   if (ev) ev.push({ k: 'summon', uid: u.uid, cid: u.cid, seat });
   return u;
@@ -203,11 +231,26 @@ function bounceToHand(st, u, ev) {
 }
 
 function discardInst(st, seat, inst, ev) {
-  if (DB[inst.cid].fx === 'posag') {
+  // Grabarz: każda odrzucona karta = dobranie karty
+  const grab = allUnits(st).filter(x => x.owner === seat && eff(x).fx === 'discardDraw').length;
+  if (ev) ev.push({ k: 'discard', seat, cid: inst.cid });
+  let back = false;
+  if (DB[inst.cid].fx === 'posag') { // Posąg, Mściwy Duch: po odrzuceniu wraca na pole bitwy
     const u = summonAt(st, seat, inst, null, ev, false);
-    if (u) { log(st, `${st.players[seat].name}: Posąg wraca na pole bitwy`); return; }
+    if (u) { log(st, `${st.players[seat].name}: ${DB[inst.cid].name} wraca na pole bitwy`); back = true; }
   }
-  st.players[seat].gy.push(inst);
+  if (!back) st.players[seat].gy.push(inst);
+  if (grab) drawCards(st, seat, grab, ev);
+}
+// Odrzuca n losowych kart z ręki (bez zaklęcia w wieży).
+function discardRandom(st, seat, n, ev) {
+  const p = st.players[seat];
+  for (let k = 0; k < n; k++) {
+    const idx = p.hand.map((c, i) => i).filter(i => !p.hand[i].orb);
+    if (!idx.length) return;
+    const [c] = p.hand.splice(idx[Math.floor(rand(st) * idx.length)], 1);
+    discardInst(st, seat, c, ev);
+  }
 }
 
 // ---------- statystyki (z bonusami) ----------
@@ -229,7 +272,8 @@ function stats(st, u) {
     lifesteal: false, tarcza: false,
   };
   // Mag Życia: działa w swoim rzędzie i w rzędzie przed sobą (bliżej przeciwnika).
-  if (baseHp === 1 && all.some(x => x.owner === seat && DB[x.cid].fx === 'mag1hp' && (x.row === u.row || frontRow(seat, x.row) === u.row))) baseHp = 4;
+  // Mag nie wzmacnia sam siebie (dwóch Magów wzmacnia się nawzajem).
+  if (baseHp === 1 && all.some(x => x.uid !== u.uid && x.owner === seat && DB[x.cid].fx === 'mag1hp' && (x.row === u.row || frontRow(seat, x.row) === u.row))) baseHp = 4;
 
   const count = (pred) => all.filter(x => x.uid !== u.uid && pred(x)).length;
   if ((c.tags || []).includes('Drzewo') && all.some(x => x.owner === seat && DB[x.cid].fx === 'druidGaju')) { bonA += 1; bonH += 1; }
@@ -239,12 +283,14 @@ function stats(st, u) {
     if (idx >= 0 && [idx - 1, idx + 1].some(j => { const v = st.units[rowArr[j]]; return !!v && v.owner === seat && v.cid === 'b_drzewo_ognia'; })) bonA += 2;
   }
   switch (c.fx) {
-    case 'zwiadowca': bonA += all.filter(x => x.owner === seat && x.row === row && (DB[x.cid].tags || []).includes('Drzewo')).length; break;
+    case 'bosman': if ((st.players[seat].coins || 0) >= 4) { bonA += 1; bonH += 1; } break;
+    case 'szczurolap': bonA += st.ratDeaths || 0; bonH += st.ratDeaths || 0; break;
+    case 'zwiadowca': bonA += all.filter(x => x.owner === seat && (x.row === row || x.row === frontRow(seat, row)) && (DB[x.cid].tags || []).includes('Drzewo')).length; break;
     case 'kransoluDef': if (ROW_TYPES[row] === 'def') { bonA += 5; bonH += 5; } break;
     case 'barbLone': if (!st.players[seat].startCost4) { res.moveAny = true; res.lifesteal = true; res.tarcza = true; } break;
     case 'nomadzi': { const n = count(x => DB[x.cid].faction === 'nomad'); bonA += 2 * n; bonH += 2 * n; break; }
     case 'sokol': { const n = count(x => x.cid === u.cid); bonA += 2 * n; break; }
-    case 'wilk': { bonA += count(x => x.owner === seat && x.cid === u.cid); break; } // +1 za każdego innego własnego wilka
+    case 'wilk': { bonA += 2 * count(x => x.owner === seat && x.cid === u.cid); break; } // +2 za każdego innego własnego wilka
     case 'przewodnik': { // +3/+3, gdy w rzędzie stoją co najmniej 3 Pustynne Przewodniki (licząc tego)
       const n = 1 + count(x => x.owner === seat && x.row === row && DB[x.cid].fx === 'przewodnik');
       if (n >= 3) { bonA += 3; bonH += 3; }
@@ -275,7 +321,7 @@ function stats(st, u) {
   let hpMax = baseHp + u.permH + u.eotH + bonH;
   let atk = c.atk + u.permA + u.eotA + bonA;
   const wet = !!(st.weather[row] && st.weather[row].includes('water'));
-  if (wet) { const d = c.wodnik ? 1 : -1; atk += d; hpMax += d; } // woda: -1/-1 (Wodnik: +1/+1)
+  if (wet) { const d = c.wodnik ? (typeof c.wodnik === 'number' ? c.wodnik : 1) : -1; atk += d; hpMax += d; } // woda: -1/-1 (Wodnik N: +N/+N)
   // Suma premii do zdrowia (aury, do końca tury, stałe, Mag Życia, Wodnik w wodzie) – do zasady,
   // że utrata premii nigdy nie zabija (patrz removeDead). Kary (np. sztorm -1) się tu nie liczą.
   res.posH = (baseHp - c.hp) + Math.max(0, u.permH) + Math.max(0, u.eotH) + Math.max(0, bonH) + (wet && c.wodnik ? 1 : 0);
@@ -287,9 +333,9 @@ function stats(st, u) {
   return res;
 }
 
-function costOf(st, seat, cid) {
+function costOf(st, seat, cid, inst) {
   const c = DB[cid];
-  let cost = c.cost;
+  let cost = c.cost - ((inst && inst.costMod) || 0);
   if (c.fx === 'koxCost') cost -= unitsOf(st, seat).length;
   return Math.max(0, cost);
 }
@@ -356,6 +402,9 @@ function removeDeadOnce(st, ev, dead) {
     if (fx === 'weteranDraw1') drawCards(st, u.owner, 1, ev);
     if (fx === 'weteranDmg2') { st.deathQueue = st.deathQueue || []; st.deathQueue.push({ seat: u.owner, dmg: 2 }); }
     if (fx === 'weteranMana1') owner.mana += 1;
+    if (fx === 'weteranCoin1') owner.coins = (owner.coins || 0) + 1;
+    if (fx === 'weteranPajak') summonAt(st, u.owner, mkInst(st, 'c_pajak'), row, ev, false);
+    if (u.cid === 'c_szczur') st.ratDeaths = (st.ratDeaths || 0) + 1;
     if (fx === 'feniks') { // Feniks składa jajo na swoim miejscu; wykluje się po dwóch turach
       const before = new Set(st.rows[row].units);
       summonAt(st, u.owner, mkInst(st, 'b_jajo'), row, ev, false);
@@ -383,7 +432,34 @@ function processDeathQueue(st) {
   st.pending = { kind: 'death', seat: d.seat, dmg: d.dmg, defenders: [] };
   log(st, `Weteran ${st.players[d.seat].name} wybiera cel (${d.dmg} ${RULES.obrazenia(d.dmg)})`);
 }
+// Wkurzator: wybrana karta (0 = wierzch, 1 = druga) zostaje na wierzchu talii wroga, druga idzie na spód.
+function peekPick(st, seat, pick, ev) {
+  const pe = st.pending;
+  if (!pe || pe.kind !== 'peek' || pe.seat !== seat) fail('Nie wybierasz teraz kart');
+  if (pick !== 0 && pick !== 1) fail('Wybierz jedną z dwóch kart');
+  const o = st.players[1 - seat];
+  const top = o.deck.pop(), second = o.deck.pop();
+  const keep = pick === 0 ? top : second, under = pick === 0 ? second : top;
+  o.deck.unshift(under);
+  o.deck.push(keep);
+  log(st, `Wkurzator: ${DB[keep.cid].name} na wierzchu, ${DB[under.cid].name} na spodzie talii ${o.name}`);
+  if (ev) ev.push({ k: 'peek', seat });
+  st.pending = null;
+}
 function pickTarget(st, seat, uid, ev) {
+  if (st.pending && st.pending.kind === 'sacrifice' && st.pending.seat === seat) {
+    const pe = st.pending;
+    if (!pe.cands.includes(uid)) fail('Wybierz jednostkę z pełnego rzędu albo przesuwaną');
+    const victim = st.units[uid];
+    victim.dmg = 99999;
+    log(st, `${DB[victim.cid].name} zostaje poświęcona`);
+    st.pending = null;
+    removeDead(st, ev);
+    const mover = st.units[pe.uid];
+    if (mover) relocate(st, mover, pe.to);
+    nextSacrifice(st);
+    return;
+  }
   if (st.pending && st.pending.kind === 'elem' && st.pending.seat === seat) {
     const pe = st.pending;
     if (!pe.cands.includes(uid)) fail('Nie możesz wybrać tego celu');
@@ -576,7 +652,7 @@ function play(st, seat, a, ev) {
   const inst = Number.isInteger(h) ? p.hand[h] : null;
   if (!inst) fail('Brak takiej karty w ręce');
   const def = DB[inst.cid];
-  const cost = costOf(st, seat, inst.cid);
+  const cost = costOf(st, seat, inst.cid, inst);
   if (p.mana < cost) fail('Za mało many');
   p.mana -= cost;
   p.hand.splice(h, 1);
@@ -626,6 +702,12 @@ function play(st, seat, a, ev) {
     runFx(st, seat, def.fx, { t }, ev);
     if (!def.hidden) p.gy.push(inst);
     p.spellCosts = (p.spellCosts || []).concat([def.cost]); // Czarodziej Zagłady liczy różne koszty
+    // Panda: za każdą Pandę na polu bitwy drugi gracz dostaje kopię zagranego zaklęcia
+    if (!def.hidden) for (const x of allUnits(st)) {
+      if (eff(x).fx !== 'panda') continue;
+      const o = st.players[1 - seat];
+      if (o.hand.length < HAND_MAX) { o.hand.push(mkInst(st, inst.cid)); log(st, `Panda: ${o.name} dostaje kopię ${def.name}`); }
+    }
     for (const x of allUnits(st)) if (x.owner === seat && DB[x.cid].fx === 'zmij') x.permA += 1;
   }
 }
@@ -664,7 +746,7 @@ function elemArrive(st, seat, u, x, ev) {
   const el = DB[u.cid].fx.slice(4);
   if (el === 'woda') {
     const before = p.wall;
-    p.wall += x; // mur leczy się bez górnego limitu
+    p.wall += 2 * x; // mur leczy się bez górnego limitu (Żywiołak wody: 2× koszt)
     log(st, `Żywiołak wody: mur ${before} → ${p.wall}`);
     return;
   }
@@ -733,6 +815,24 @@ function zaglada(st, seat, ev) {
     else { o.wall -= k; if (ev) ev.push({ k: 'wall', seat: 1 - seat, n: k }); }
   }
 }
+// Rzuca zaklęcie cid w losowy cel (kilka prób; nieudany rzut nie zmienia stanu).
+function castRandomSpell(st, seat, cid, ev) {
+  const fx = DB[cid].fx;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const units = allUnits(st);
+    const snap = structuredClone(st);
+    const evLen = ev ? ev.length : 0;
+    const pick = units.length ? units[Math.floor(rand(st) * units.length)] : null;
+    const hand = st.players[seat].hand;
+    const t = { uid: pick ? pick.uid : undefined, row: Math.floor(rand(st) * ROWS), x: 0, gy: 0, gys: [0], h: hand.length ? Math.floor(rand(st) * hand.length) : undefined, uids: units.slice(0, 2).map(u => u.uid) };
+    try {
+      if (ev) ev.push({ k: 'spell', cid, seat });
+      runFx(st, seat, fx, { t }, ev);
+      log(st, `Losowe zaklęcie: ${DB[cid].name}`);
+      return;
+    } catch (e) { if (!(e instanceof GameError)) throw e; Object.assign(st, snap); if (ev) ev.length = evLen; }
+  }
+}
 // Losowy cel dla zaklęcia w wieży (Energomanta). Próbujemy kilku celów; nieudany rzut nie zmienia stanu.
 function castTowerRandom(st, seat, ev) {
   const inst = towerInst(st, seat);
@@ -753,13 +853,15 @@ function runFx(st, seat, fx, ctx, ev) {
   const p = st.players[seat];
   const o = st.players[1 - seat];
   const t = ctx.t || {};
+  // Ukrycie: wroga ukryta jednostka nie może być wybranym celem efektu
+  for (const id of [t.uid, ...(t.uids || [])]) { const v = id != null ? st.units[id] : null; if (v && v.ukryty && v.owner !== seat) fail('Ta jednostka jest ukryta'); }
   switch (fx) {
     case 'pirat': p.coins += 2; break;
     case 'coin': p.mana += 1 + spellPower(st, seat); break;
     case 'profesor': p.reload = true; break; // Przeładowanie aktywne do końca gry
-    case 'drawBig': { // dobiera do 3 kart o koszcie 6, 7 lub 8 z talii (od końca talii)
-      for (let n = 0; n < 3; n++) {
-        const idx = [...p.deck.keys()].reverse().find(i => [6, 7, 8].includes(DB[p.deck[i].cid].cost));
+    case 'drawBig': { // po jednej karcie o koszcie 6, 7 i 8 z talii (od wierzchu talii)
+      for (const want of [6, 7, 8]) {
+        const idx = [...p.deck.keys()].reverse().find(i => DB[p.deck[i].cid].cost === want);
         if (idx == null) break;
         const [inst] = p.deck.splice(idx, 1);
         if (p.hand.length >= HAND_MAX) p.gy.push(inst); else p.hand.push(inst);
@@ -781,14 +883,15 @@ function runFx(st, seat, fx, ctx, ev) {
       u.permA += x; u.permH += x;
       break;
     }
-    case 'reveal3': {
-      const cards = o.deck.slice(-3).reverse().map(c => c.cid);
-      if (ev) ev.push({ k: 'reveal', seat, cards });
+    case 'reveal3': { // Wkurzator: 2 karty z wierzchu talii wroga – jedna na wierzch, druga na spód (wybiera gracz)
+      if (o.deck.length < 2) { if (o.deck.length && ev) ev.push({ k: 'reveal', seat, cards: [o.deck[o.deck.length - 1].cid] }); break; }
+      if (st.pending) break;
+      st.pending = { kind: 'peek', seat, cards: [o.deck[o.deck.length - 1].cid, o.deck[o.deck.length - 2].cid] };
       break;
     }
-    case 'hpEot3': anyUnit(st, t.uid).eotH += 3; break;
+    case 'hpEot3': anyUnit(st, t.uid).permH += 2; break; // Polowy Chirurg: +2 zdrowia na stałe
     case 'hpEot4Friend': friendUnit(st, seat, t.uid).eotH += 4; break;
-    case 'plus4atk': friendUnit(st, seat, t.uid).eotA += 4; break;
+    case 'plus4atk': friendUnit(st, seat, t.uid).eotA += 3; break; // Czarownik Wojenny: +3 ataku do końca tury
     case 'bounceAny': bounceToHand(st, anyUnit(st, t.uid), ev); break;
     case 'bounceFriend': {
       if (t.uid == null) break;
@@ -815,8 +918,9 @@ function runFx(st, seat, fx, ctx, ev) {
       summonAt(st, seat, inst, t.row, ev, true);
       break;
     }
-    case 'raise6': {
-      const [inst] = takeFromGy(st, seat, [t.gy], c => c.cost <= 6, 1);
+    case 'raise6': case 'raise5': { // Nekromanta do 6, Powrót z Otchłani do 5
+      const lim = fx === 'raise5' ? 5 : 6;
+      const [inst] = takeFromGy(st, seat, [t.gy], c => c.cost <= lim, 1);
       summonAt(st, seat, inst, t.row, ev, true);
       break;
     }
@@ -829,7 +933,7 @@ function runFx(st, seat, fx, ctx, ev) {
       const dir = seat === 0 ? 1 : -1;
       for (const uid of (t.uids || []).slice(0, 2)) {
         const u = enemyUnit(st, seat, uid);
-        relocate(st, u, u.row + dir);
+        forceMove(st, u, u.row + dir);
       }
       break;
     }
@@ -848,12 +952,12 @@ function runFx(st, seat, fx, ctx, ev) {
       u.sick = true; // po ewolucji jak świeżo wystawiona: bez ruchu i ataku w tej turze
       break;
     }
-    case 'moveFriend': {
-      const u = friendUnit(st, seat, t.uid);
+    case 'moveFriend': { // Wodne Wrota: dowolna jednostka do rzędu z miejscem; rząd nie może mieszać stron (kontrola rzędów jak przy ruchu)
+      const u = anyUnit(st, t.uid);
       const r = t.row;
-      if (!Number.isInteger(r) || r < 0 || r >= ROWS || st.rows[r].owner !== seat) fail('Przenieś do swojego rzędu');
+      if (!Number.isInteger(r) || r < 0 || r >= ROWS) fail('Wybierz rząd');
       if (r === u.row) fail('Jednostka już stoi w tym rzędzie');
-      if (!relocate(st, u, r)) fail('Rząd jest pełny');
+      if (!relocate(st, u, r)) fail('Ten rząd jest pełny albo zajęty przez drugą stronę');
       break;
     }
     case 'drawToOpp':
@@ -865,6 +969,74 @@ function runFx(st, seat, fx, ctx, ev) {
       if (!inst) break;
       const pick = randomUnitOfCost(st, DB[inst.cid].cost);
       if (pick) summonAt(st, seat, { iid: st.nextIid++, cid: pick.id }, srcRow(st, ctx), ev, false);
+      break;
+    }
+    case 'pajak': summonAt(st, seat, mkInst(st, 'c_jajo_pajaka'), srcRow(st, ctx), ev, false); break;
+    case 'hodowca': summonAt(st, seat, mkInst(st, 'c_szczur'), srcRow(st, ctx), ev, false); break;
+    case 'dmg4Discard': { const tg = damageTarget(st, seat, t.uid); dealDamage(st, tg.uid, 4 + spellPower(st, seat), {}, ev); discardRandom(st, seat, 1, ev); break; }
+    case 'dmg3Coins3': { const tg = damageTarget(st, seat, t.uid); dealDamage(st, tg.uid, 3 + spellPower(st, seat), {}, ev); p.coins = (p.coins || 0) + 3; break; }
+    case 'discard2Random': discardRandom(st, seat, 2, ev); break;
+    case 'swapDiscard': { // Złodziej Cieni
+      if (!p.hand.length) break;
+      const i = t.h;
+      if (!Number.isInteger(i) || !p.hand[i] || p.hand[i].orb) fail('Wybierz kartę z ręki do odrzucenia');
+      const [c] = p.hand.splice(i, 1);
+      const cost = DB[c.cid].cost;
+      discardInst(st, seat, c, ev);
+      const pool = o.deck.filter(x => DB[x.cid].cost === cost);
+      if (pool.length && p.hand.length < HAND_MAX) {
+        const nu = mkInst(st, pool[Math.floor(rand(st) * pool.length)].cid);
+        nu.costMod = 2;
+        p.hand.push(nu);
+        log(st, `Złodziej Cieni: ${p.name} dostaje kopię karty z talii przeciwnika (koszt −2)`);
+      }
+      break;
+    }
+    case 'mana9Discard': { // Przypływ Mocy
+      p.mana = 9;
+      for (const c of p.hand.filter(x => !x.orb)) { p.hand.splice(p.hand.indexOf(c), 1); discardInst(st, seat, c, ev); }
+      break;
+    }
+    case 'swapHand': { // Wielka Wymiana
+      const out = p.hand.filter(x => !x.orb);
+      p.hand = p.hand.filter(x => x.orb);
+      for (const c of out) { delete c.costMod; p.deck.push(c); }
+      shuffle(st, p.deck);
+      drawCards(st, seat, out.length, ev);
+      p.coins = (p.coins || 0) + out.length;
+      break;
+    }
+    case 'majtek': { // przyjazny pirat +1/+1 (opcjonalnie)
+      if (t.uid == null) break;
+      const u = friendUnit(st, seat, t.uid);
+      if (!(DB[u.cid].tags || []).includes('Pirat')) fail('Wybierz przyjaznego pirata');
+      u.permA += 1; u.permH += 1;
+      break;
+    }
+    case 'przemytnik': { // 5+ monet: dobierz pirata z talii
+      if ((p.coins || 0) < 5) break;
+      const idx = [...p.deck.keys()].reverse().find(i => (DB[p.deck[i].cid].tags || []).includes('Pirat'));
+      if (idx == null) break;
+      const [inst] = p.deck.splice(idx, 1);
+      if (p.hand.length >= HAND_MAX) p.gy.push(inst); else p.hand.push(inst);
+      if (ev) ev.push({ k: 'draw', seat, iid: inst.iid });
+      break;
+    }
+    case 'chaosSpells': { // Arcymag Chaosu: losowe zaklęcia w losowe cele
+      const n = Math.min(30, (p.spellCosts || []).length);
+      const pool = Object.values(DB).filter(c => c.type === 'spell' && CARD_OK(c));
+      for (let k = 0; k < n && st.winner == null; k++) castRandomSpell(st, seat, pool[Math.floor(rand(st) * pool.length)].id, ev);
+      break;
+    }
+    case 'raiseWeterans': { // Wódz Poległych: wszystkie swoje jednostki z Weteranem z cmentarza
+      const picks = p.gy.filter(i => DB[i.cid].type === 'unit' && DB[i.cid].trig === 'death' && CARD_OK(DB[i.cid]));
+      for (const inst of picks) {
+        const k = p.gy.indexOf(inst);
+        inst.fromGy = true;
+        const u = summonAt(st, seat, inst, srcRow(st, ctx), ev, false);
+        if (!u) break; // brak miejsca
+        p.gy.splice(k, 1);
+      }
       break;
     }
     case 'szczurzy': // Szczurzy Lord: przyzywa 4 szczury 1/1
@@ -914,13 +1086,17 @@ function runFx(st, seat, fx, ctx, ev) {
       break;
     }
     case 'floodAll': for (let r = 0; r < ROWS; r++) addWeather(st, r, 'water'); break;
-    case 'wallHeal5': p.wall += 5 + spellPower(st, seat); break;
+    case 'wallHeal5': p.wall += 2 * (4 + spellPower(st, seat)); break; // Twardy Mur: +4 dwukrotnie
     case 'doubleDmg': anyUnit(st, t.uid).doubleDmg = true; break;
-    case 'forceAttack': {
-      const row = st.rows[t.row];
-      if (!row || row.units.length < 2) fail('Potrzeba dwóch jednostek w tym rzędzie');
-      const a = st.units[row.units[0]], b = st.units[row.units[1]];
-      dealDamage(st, b.uid, stats(st, a).atk, {}, ev);
+    case 'forceAttack': { // Żelazne Łańcuchy: wybrana jednostka atakuje obu sąsiadów w rzędzie
+      const a = anyUnit(st, t.uid);
+      const ids = st.rows[a.row].units;
+      const i = ids.indexOf(a.uid);
+      const nb = [ids[i - 1], ids[i + 1]].map(id => id != null ? st.units[id] : null).filter(v => v && !isTower(v));
+      if (!nb.length) fail('Ta jednostka nie ma sąsiadów w rzędzie');
+      const atk = stats(st, a).atk;
+      if (ev) for (const v of nb) ev.push({ k: 'attack', from: a.uid, to: v.uid, ranged: false });
+      for (const v of nb) dealDamage(st, v.uid, atk, {}, ev);
       break;
     }
     case 'wallDmgGY': { const dmg = p.gy.length; o.wall -= dmg; if (ev) ev.push({ k: 'wall', seat: 1 - seat, n: dmg }); break; }
@@ -942,7 +1118,7 @@ function runFx(st, seat, fx, ctx, ev) {
       drawCards(st, seat, 2 + spellPower(st, seat), ev);
       break;
     }
-    case 'atk4': anyUnit(st, t.uid).permA += 4 + spellPower(st, seat); break;
+    case 'atk4': anyUnit(st, t.uid).permA += 3 + spellPower(st, seat); break; // Berserkerski Żar
     case 'dmgAll7': for (const u of allUnits(st)) dealDamage(st, u.uid, 7 + spellPower(st, seat), {}, ev); break;
     case 'extraMove': friendUnit(st, seat, t.uid).moveAllow += 1; break;
     case 'zablokuj': enemyUnit(st, seat, t.uid).silenced = true; break;
@@ -951,7 +1127,7 @@ function runFx(st, seat, fx, ctx, ev) {
       for (let i = 0; i < n; i++) zaglada(st, seat, ev);
       break;
     }
-    case 'clearWeather': st.weather = st.weather.map(() => []); break;
+    case 'clearWeather': st.weather = st.weather.map(() => []); drawCards(st, seat, 1, ev); break; // Rozpędzenie Burzy: + dobierz kartę
     case 'retreatRow': shiftRow(st, seat, t.row, seat === 0 ? -1 : 1); break;
     case 'advanceRow': shiftRow(st, seat, t.row, seat === 0 ? 1 : -1); break;
     case 'summonDeck3': {
@@ -968,7 +1144,7 @@ function runFx(st, seat, fx, ctx, ev) {
       const u = enemyUnit(st, seat, t.uid);
       const caster = st.units[ctx.uid];
       const dir = Math.sign(caster.row - u.row);
-      if (dir) relocate(st, u, u.row + dir);
+      if (dir) forceMove(st, u, u.row + dir);
       break;
     }
     case 'monetaZiom': p.mana += 1; break;
@@ -1096,13 +1272,16 @@ function attack(st, seat, uid, target, ev) {
   }
   const t = st.units[target];
   if (!t || t.owner === seat) fail('Cel musi być wrogiem');
+  if (t.ukryty) fail('Ta jednostka jest ukryta – nie można jej zaatakować');
   if (Math.abs(a.row - t.row) > sa.range) fail('Cel poza zasięgiem');
+  a.ukryty = false;
   if (ev) ev.push({ k: 'attack', from: a.uid, to: t.uid, ranged: sa.ranged });
   // Walka jest jednoczesna (jak w Hearthstone): kontratak przychodzi nawet wtedy, gdy cel ginie od ciosu.
   const alive = stats(st, t).cur > 0; // cel żył na początku wymiany
   const dealt = dealDamage(st, t.uid, sa.atk, { ranged: sa.ranged }, ev);
   if (sa.lifesteal && dealt > 0) a.dmg = Math.max(0, a.dmg - dealt); // kradzież życia
-  if (stats(st, t).cur <= 0 && DB[a.cid].fx === 'pozeracz') { a.permA += 1; a.permH += 1; }
+  if (stats(st, t).cur <= 0 && DB[a.cid].fx === 'pozeracz') { a.permA += 2; a.permH += 2; }
+  if (stats(st, t).cur <= 0 && eff(a).fx === 'killCoins3') st.players[a.owner].coins = (st.players[a.owner].coins || 0) + 3;
   log(st, `${DB[a.cid].name} atakuje ${DB[t.cid].name} (${sa.atk})`);
   const st2 = stats(st, t);
   const reach = Math.abs(a.row - t.row) <= st2.range;
@@ -1112,7 +1291,8 @@ function attack(st, seat, uid, target, ev) {
   if (alive && reach && (!sa.ranged || close || st2.kontratak)) {
     if (ev) ev.push({ k: 'attack', from: t.uid, to: a.uid, ranged: st2.ranged, counter: true });
     dealDamage(st, a.uid, st2.atk, { ranged: st2.ranged }, ev);
-    if (stats(st, a).cur <= 0 && DB[t.cid].fx === 'pozeracz') { t.permA += 1; t.permH += 1; }
+    if (stats(st, a).cur <= 0 && DB[t.cid].fx === 'pozeracz') { t.permA += 2; t.permH += 2; }
+    if (stats(st, a).cur <= 0 && eff(t).fx === 'killCoins3') st.players[t.owner].coins = (st.players[t.owner].coins || 0) + 3;
   }
   // Tancerz Ostrzy: drugi cios w tej samej turze
   if (DB[a.cid].fx === 'tancerz' && !a.drugiCios) a.drugiCios = true; else a.used = true;
@@ -1130,13 +1310,14 @@ function group(st, seat, uids, targetUid, ev) {
   if (new Set(uids).size !== uids.length) fail('Ta sama jednostka dwa razy');
   const t = st.units[targetUid];
   if (!t || t.owner === seat) fail('Atak grupowy: wybierz wrogą jednostkę');
+  if (t.ukryty) fail('Ta jednostka jest ukryta – nie można jej zaatakować');
   const attackers = uids.map(id => ownUnit(st, seat, id));
   for (const a of attackers) {
     checkAct(a);
     if (stats(st, a).atk <= 0) fail('Jednostka z 0 atakiem nie może atakować');
     if (Math.abs(a.row - t.row) > stats(st, a).range) fail('Jedna z jednostek jest poza zasięgiem');
   }
-  for (const a of attackers) a.used = true;
+  for (const a of attackers) { a.used = true; a.ukryty = false; }
   const ids = attackers.map(a => a.uid);
   if (ev) for (const a of attackers) ev.push({ k: 'attack', from: a.uid, to: t.uid, ranged: stats(st, a).ranged });
   // kontratak dostają tylko atakujący wręcz; dystansowi nie dostają kontrataku i nie ustawia się ich
@@ -1294,6 +1475,7 @@ function applyAction(state, seat, action, ev0) {
       case 'attack': attack(st, seat, action.uid, action.target, ev); break;
       case 'group': group(st, seat, action.uids, action.target, ev); break;
       case 'pickTarget': pickTarget(st, seat, action.uid, ev); break;
+      case 'peek': peekPick(st, seat, action.pick, ev); break;
       case 'order':
         if (!st.pending || st.pending.seat !== seat) fail('Nie czekamy teraz na Twoją kolejność');
         order(st, seat, action.order, ev);
@@ -1338,7 +1520,7 @@ function view(st, seat) {
     const c = DB[u.cid];
     return {
       uid: u.uid, cid: u.cid, owner: u.owner, row: u.row,
-      atk: s.atk, hp: s.hp, cur: s.cur, range: s.range, ranged: s.ranged,
+      atk: s.atk, hp: s.hp, cur: s.cur, range: s.range, ranged: s.ranged, ukryty: !!u.ukryty,
       moveAny: s.moveAny, multi: s.multi, sick: u.sick, used: u.used,
       moves: u.moves, moveAllow: u.moveAllow, shield: u.shield, doubleDmg: u.doubleDmg,
       act: !!c.act && !u.silenced, tower: !!c.tower, wodnik: !!c.wodnik, silenced: !!u.silenced,
@@ -1356,12 +1538,13 @@ function view(st, seat) {
       kind: st.pending.kind, row: st.pending.row, dmg: st.pending.dmg,
       defenders: st.pending.defenders, target: st.pending.target, info: st.pending.info || [], total: st.pending.total, mine: st.pending.seat === seat,
       cands: st.pending.cands || [], el: st.pending.el || null,
+      cards: st.pending.kind === 'peek' && st.pending.seat === seat ? st.pending.cards : [], // podgląd tylko dla wybierającego
     } : null,
     rows: st.rows.map(r => ({ owner: r.owner, units: r.units.map(unitView) })),
     weather: st.weather.map(w => w.slice()),
     me: {
       name: me.name,
-      hand: me.hand.map(i => ({ iid: i.iid, cid: i.cid, orb: !!i.orb, cost: costOf(st, seat, i.cid) })),
+      hand: me.hand.map(i => ({ iid: i.iid, cid: i.cid, orb: !!i.orb, cost: costOf(st, seat, i.cid, i) })),
       deck: me.deck.length, gy: me.gy.map(i => i.cid), gyRev: me.gy.map(i => i.revives || 0),
       mana: me.mana, coins: me.coins, maxMana: me.maxMana, wall: me.wall,
       mullLeft: me.mullLeft, keep: me.keep, orb: me.orb, powerCost: powerCost(me), sp: spellPower(st, seat),

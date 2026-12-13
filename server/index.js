@@ -291,6 +291,16 @@ function scheduleTimer(m) {
       if (!p || p.kind !== 'elem') return;
       doAction(m, p.seat, { type: 'pickTarget', uid: p.cands[0] });
     }, ORDER_MS);
+  } else if (st.pending && st.pending.kind === 'sacrifice') {
+    m.timer = setTimeout(() => {
+      const p = m.state.pending;
+      if (p && p.kind === 'sacrifice') doAction(m, p.seat, { type: 'pickTarget', uid: p.uid }); // brak wyboru: ginie przesuwana
+    }, ORDER_MS);
+  } else if (st.pending && st.pending.kind === 'peek') {
+    m.timer = setTimeout(() => {
+      const p = m.state.pending;
+      if (p && p.kind === 'peek') doAction(m, p.seat, { type: 'peek', pick: 0 });
+    }, ORDER_MS);
   } else if (st.pending && st.pending.kind === 'death') {
     m.timer = setTimeout(() => {
       const p = m.state.pending;
