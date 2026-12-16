@@ -110,7 +110,7 @@ select.wide { width: 100%; }
   min-height: 100vh;
   background:
     linear-gradient(rgba(12, 7, 3, .55), rgba(12, 7, 3, .86)),
-    url("/img/ui/menu_tlo_1.jpg") center / cover fixed no-repeat,
+    url("/img/ui/menu_tlo_1.webp") center / cover fixed no-repeat,
     #140d07;
 }
 
@@ -1663,7 +1663,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .orb-list { max-height: 520px; }
 
 /* ---- rewers kart z grafiką (zamiast gradientu i napisu) ---- */
-.flip-back { background: #1a0f06 url("/img/ui/rewers.png") center / cover no-repeat; }
+.flip-back { background: #1a0f06 url("/img/ui/rewers.webp") center / cover no-repeat; }
 .flip-back .rewers-emblem, .flip-back .rewers-name { display: none; }
 
 /* ---- odwracanie kart w paczce: rewers ma być widoczny, a odwrócona karta nie może być lustrzana ---- */
@@ -1732,33 +1732,33 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
   min-height: 100vh;
   background:
     linear-gradient(rgba(12, 7, 3, .35), rgba(12, 7, 3, .8)),
-    url("/img/ui/tlo_logowanie.png") center / cover fixed no-repeat,
+    url("/img/ui/tlo_logowanie.webp") center / cover fixed no-repeat,
     #140d07;
 }
 .bg-kolekcja {
   min-height: 100vh;
   background:
     linear-gradient(rgba(12, 7, 3, .6), rgba(12, 7, 3, .88)),
-    url("/img/ui/tlo_kolekcja.png") center / cover fixed no-repeat,
+    url("/img/ui/tlo_kolekcja.webp") center / cover fixed no-repeat,
     #140d07;
 }
 .bg-zapas {
   min-height: 100vh;
   background:
     linear-gradient(rgba(12, 7, 3, .55), rgba(12, 7, 3, .86)),
-    url("/img/ui/menu_tlo_2.jpg") center / cover fixed no-repeat,
+    url("/img/ui/menu_tlo_2.webp") center / cover fixed no-repeat,
     #140d07;
 }
 .pack-art {
   background:
     linear-gradient(rgba(10, 6, 2, .15), rgba(10, 6, 2, .65)),
-    url("/img/ui/okladka_paczki.png") center / cover no-repeat;
+    url("/img/ui/okladka_paczki.webp") center / cover no-repeat;
 }
 .ico-coin, .ico-dust {
-  background: url("/img/ui/ikona_zloto.png") center / cover no-repeat;
+  background: url("/img/ui/ikona_zloto.webp") center / cover no-repeat;
   box-shadow: 0 0 6px #f2c14e88;
 }
-.ico-dust { background-image: url("/img/ui/ikona_pyl.png"); box-shadow: 0 0 6px #b48cff88; }
+.ico-dust { background-image: url("/img/ui/ikona_pyl.webp"); box-shadow: 0 0 6px #b48cff88; }
 
 /* ---- obramówki SVG (js/frames.js): legenda, rzadka, zwykła, szkoły magii ----
    Ramka leży pod treścią karty; stare pierścienie CSS są wyłączone dla kart z klasą fr. */

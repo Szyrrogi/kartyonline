@@ -22,11 +22,28 @@ const RECONNECT_MS = 60_000;                               // ile czasu na powr�
 const CHALLENGE_MS = 45_000;                               // ile czasu na odpowiedź na wyzwanie
 
 const app = express();
+// Grafiki kart mają w adresie ?v=<czas zmiany pliku>, więc przeglądarka może je trzymać bez końca:
+// po podmianie grafiki zmienia się adres. Pozostałe obrazki (tła, ramki) – dzień.
+app.use('/img/cards', express.static(path.join(__dirname, '..', 'public', 'img', 'cards'), { maxAge: '365d', immutable: true }));
+app.use('/img', express.static(path.join(__dirname, '..', 'public', 'img'), { maxAge: '1d' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 app.use('/shared', express.static(path.join(__dirname, '..', 'shared')));
 app.get('/api/cards', (req, res) => res.json({ cards: CARDS, rules: RULES, starters: STARTERS }));
 const ART_DIR = path.join(__dirname, '..', 'public', 'img', 'cards');
 const normKey = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// Wersja grafiki = skrót zawartości pliku (nie data, bo przy każdym wdrożeniu daty plików się zmieniają).
+const ART_HASH = new Map();
+function artVersion(f) {
+  const file = path.join(ART_DIR, f);
+  let st;
+  try { st = fs.statSync(file); } catch { return '0'; }
+  const sig = st.size + ':' + st.mtimeMs;
+  const hit = ART_HASH.get(f);
+  if (hit && hit.sig === sig) return hit.v;
+  const v = crypto.createHash('md5').update(fs.readFileSync(file)).digest('hex').slice(0, 10);
+  ART_HASH.set(f, { sig, v });
+  return v;
+}
 // Grafika karty: plik w public/img/cards o nazwie równej id karty albo jej nazwie (png/jpg/webp/gif).
 app.get('/api/cardart', (req, res) => {
   const map = {};
@@ -36,8 +53,9 @@ app.get('/api/cardart', (req, res) => {
     const m = /^(.+).(png|jpe?g|webp|gif)$/i.exec(f);
     if (!m) continue;
     const key = normKey(m[1]);
+    const url = '/img/cards/' + encodeURIComponent(f) + '?v=' + artVersion(f);
     for (const c of CARDS) {
-      if (c.id === m[1] || normKey(c.name) === key || normKey(c.id) === key) map[c.id] = '/img/cards/' + encodeURIComponent(f);
+      if (c.id === m[1] || normKey(c.name) === key || normKey(c.id) === key) map[c.id] = url;
     }
   }
   res.json(map);

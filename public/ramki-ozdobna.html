@@ -21,7 +21,7 @@
     background: radial-gradient(circle at 35% 35%, #fff6c8, #d19a35 45%, #5a3a0c 100%); box-shadow: 0 0 0 1px #2a1a05, 0 2px 4px #000; }
   .gem { position: absolute; left: 50%; top: 0; width: 16px; height: 16px; transform: translate(-50%, -50%) rotate(45deg);
     background: radial-gradient(circle at 35% 35%, #ffffff, #7fd6ff 40%, #1a4a7a 100%); border: 2px solid #f2c14e; box-shadow: 0 0 10px #7fd6ffaa; }
-  .art { position: absolute; left: 28px; right: 28px; top: 30px; height: 124px; border-radius: 8px; background: url("/img/cards/s_f1.png") center 30% / cover; box-shadow: 0 0 0 2px #c8902a, 0 0 0 3px #2a1a05; }
+  .art { position: absolute; left: 28px; right: 28px; top: 30px; height: 124px; border-radius: 8px; background: url("/img/cards/s_f1.webp") center 30% / cover; box-shadow: 0 0 0 2px #c8902a, 0 0 0 3px #2a1a05; }
   .nm { position: absolute; left: 28px; right: 28px; top: 162px; text-align: center; font-weight: 800; font-size: 13px; color: #fff3c6; text-shadow: 0 1px 2px #000; }
   .tx { position: absolute; left: 28px; right: 28px; top: 186px; bottom: 30px; border-radius: 8px; background: #0b1218; border: 1px solid #c8902a55; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #e8dcc0; text-align: center; }
 </style>
@@ -40,7 +40,7 @@
     const corners = [[8,6],[92,6],[8,94],[92,94]].map(([x,y]) => `<div class="rivet" style="left:${x}%;top:${y}%"></div>`).join('');
     g.insertAdjacentHTML('beforeend', `
       <div class="item">
-        <div class="sc" style="--tex: url(/img/ramki/t${k}.png); --out: ${OUT}; --mid: ${MID}; --in: ${IN}">
+        <div class="sc" style="--tex: url(/img/ramki/t${k}.webp); --out: ${OUT}; --mid: ${MID}; --in: ${IN}">
           <div class="layer ring"></div>
           <div class="layer gold"></div>
           <div class="layer body"></div>

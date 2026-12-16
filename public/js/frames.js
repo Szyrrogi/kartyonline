@@ -1,4 +1,4 @@
-// Obramówki kart: SVG z teksturą (public/img/ramki/t1..t12.png) i ozdobami zależnymi od rzadkości / szkoły.
+// Obramówki kart: SVG z teksturą (public/img/ramki/t1..t12.webp) i ozdobami zależnymi od rzadkości / szkoły.
 // Wzory zatwierdzone na stronach ramki-ozdobna-x30.html i ramki-rzadkosci.html.
 (function () {
   'use strict';
@@ -88,7 +88,7 @@
   let uid = 0;
   function build(st, tex) {
     const id = 'fr' + (++uid);
-    const img = `<pattern id="${id}t" patternUnits="userSpaceOnUse" width="${W}" height="${H}"><image href="/img/ramki/t${tex}.png" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/></pattern>`;
+    const img = `<pattern id="${id}t" patternUnits="userSpaceOnUse" width="${W}" height="${H}"><image href="/img/ramki/t${tex}.webp" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/></pattern>`;
     const grad = (stops) => `<linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="1">${stops.map((c, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
     const dark = `<radialGradient id="${id}d" cx=".5" cy=".2" r=".9"><stop offset="0" stop-color="#2a4156"/><stop offset=".7" stop-color="#0a1118"/><stop offset="1" stop-color="#05080c"/></radialGradient>`;
     const rv = `<radialGradient id="${id}r" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#fff6c8"/><stop offset=".45" stop-color="#d19a35"/><stop offset="1" stop-color="#5a3a0c"/></radialGradient>`;
