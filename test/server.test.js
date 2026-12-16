@@ -195,3 +195,37 @@ test('malformed messages from a client get an error, not a crash', async () => {
     server.close();
   }
 });
+
+test('split or steal after a match: one steals, the other splits', async () => {
+  await new Promise(r => server.listen(0, r));
+  const port = server.address().port;
+  const a = await client(port);
+  const b = await client(port);
+  try {
+    a.send({ t: 'hello', name: 'Ala' });
+    b.send({ t: 'hello', name: 'Ola' });
+    await a.next(m => m.t === 'welcome');
+    await b.next(m => m.t === 'welcome');
+    a.send({ t: 'queue', deck: DECK });
+    b.send({ t: 'queue', deck: DECK });
+    await a.next(m => m.t === 'match');
+    await b.next(m => m.t === 'match');
+    a.send({ t: 'action', action: { type: 'surrender' } });
+    const sa = await a.next(m => m.t === 'sos');
+    const sb = await b.next(m => m.t === 'sos');
+    assert.equal(sa.id, sb.id);
+    assert.equal(sa.pot, 20);
+    a.send({ t: 'sosPick', id: sa.id, pick: 'steal' });
+    b.send({ t: 'sosPick', id: sb.id, pick: 'split' });
+    const ra = await a.next(m => m.t === 'sosResult');
+    const rb = await b.next(m => m.t === 'sosResult');
+    assert.equal(ra.gold, 20);
+    assert.equal(rb.gold, 0);
+    assert.equal(ra.mine, 'steal');
+    assert.equal(rb.theirs, 'steal');
+  } finally {
+    a.close();
+    b.close();
+    server.close();
+  }
+});

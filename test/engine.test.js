@@ -1182,7 +1182,7 @@ test('Taktyk: second activation is labelled in events; checked when the unit is 
   assert.deepEqual(fx.map(e => e.taktyk), [false, true]);
 });
 
-test('Saper mills exactly 2 cards and reports them as events', () => {
+test('Saper mills exactly 1 card and reports it as an event', () => {
   let st = started();
   const p = st.active;
   const home = p === 0 ? 1 : 4;
@@ -1190,9 +1190,9 @@ test('Saper mills exactly 2 cards and reports them as events', () => {
   st.players[p].hand.unshift({ iid: st.nextIid++, cid: 'h_saper' });
   giveMana(st, p, 20);
   const r = act(st, p, { type: 'play', h: 0, row: home, t: {} });
-  assert.equal(r.state.players[1 - p].deck.length, deck0 - 2);
+  assert.equal(r.state.players[1 - p].deck.length, deck0 - 1);
   const mill = r.events.filter(e => e.k === 'mill');
-  assert.equal(mill.length, 2);
+  assert.equal(mill.length, 1);
   assert.equal(mill[0].by, 'h_saper');
 });
 
@@ -1723,4 +1723,75 @@ test('Batch3: lifesteal cards, Jednorożec hurts own wall, Bliźniak and Kolos l
   assert.equal(unitsOf2(st, p, 'n_blizniak_2').length, 1);
   assert.equal(unitsOf2(st, p, 'n_kolos_odlamek').length, 1);
   assert.ok(Object.values(st.units).some(u => u.owner === p && /^e_.*_4$/.test(u.cid)));
+});
+
+// ---------- partia 4 ----------
+test('Batch4: Kurier draws a 5-cost card; Elfia Adeptka discounts the next spell; Elfi Wirtuoz counts cards played this turn', () => {
+  let st = started();
+  const p = st.active;
+  st.players[p].deck = [{ iid: st.nextIid++, cid: 'h_chlop' }, { iid: st.nextIid++, cid: 'n_kraken' }];
+  const five = Object.values(DB).find(c => c.cost === 5 && !c.hidden && c.type === 'unit').id;
+  st.players[p].deck.unshift({ iid: st.nextIid++, cid: five });
+  st = playCard(st, p, 'n_kurier', { row: homeRow(p), t: {} }).state;
+  assert.ok(st.players[p].hand.some(i => i.cid === five));
+  st = playCard(st, p, 'b_adeptka', { row: homeRow(p), t: {} }).state;
+  st.players[p].hand.unshift({ iid: st.nextIid++, cid: 's_a_powiew' });
+  assert.equal(view(st, p).me.hand.find(i => i.cid === 's_a_powiew').cost, 0, 'Powiew za 2 kosztuje 0');
+  st.players[p].hand.shift();
+  // w tej turze zagrano już 2 karty (Kurier, Adeptka)
+  st = playCard(st, p, 'b_wirtuoz', { row: p === 0 ? 2 : 3, t: {} }).state;
+  const w = Object.values(st.units).find(u => u.cid === 'b_wirtuoz');
+  assert.equal(stats(st, w).atk, 1 + 4);
+  st = act(st, p, { type: 'end' }).state;
+  assert.equal(st.players[p].spellDisc || 0, 0);
+});
+
+test('Batch4: Leśny Tancerz grows with every card played; Lustrzany Strażnik copies a spell cast on its row', () => {
+  let st = started();
+  const p = st.active;
+  const tz = put(st, 'b_lesny_tancerz', p, homeRow(p));
+  st = playCard(st, p, 'h_chlop', { row: homeRow(p), t: {} }).state;
+  st = playCard(st, p, 's_e1', { t: {} }).state;
+  assert.equal(stats(st, st.units[tz.uid]).atk, 3);
+  const foe = put(st, 'd_duzy', 1 - p, p === 0 ? 3 : 2);
+  const mir = put(st, 'n_lustrzany', 1 - p, p === 0 ? 3 : 2);
+  st = playCard(st, p, 's_a_rabunek', { t: { uid: foe.uid } }).state;
+  assert.equal(st.units[foe.uid].dmg, 3);
+  assert.equal(st.units[mir.uid].dmg, 3, 'Strażnik też dostał 3');
+});
+
+test('Batch4: 1/1 copies (Iluzjonista, Klonista, Lalkarz), Herold and Wódz Goblinów', () => {
+  let st = started();
+  const p = st.active;
+  st.players[p].deck = [{ iid: st.nextIid++, cid: 'd_duzy' }];
+  st = playCard(st, p, 'n_iluzjonista', { row: homeRow(p), t: {} }).state;
+  const copy = Object.values(st.units).find(u => u.cid === 'd_duzy' && u.owner === p);
+  assert.ok(copy);
+  assert.equal(stats(st, copy).atk, 1);
+  assert.equal(stats(st, copy).hp, 1);
+  assert.equal(st.players[p].deck.length, 1, 'talia bez zmian');
+  st = playCard(st, p, 'n_klonista', { row: homeRow(p), t: { uid: copy.uid } }).state;
+  assert.equal(Object.values(st.units).filter(u => u.cid === 'd_duzy' && u.owner === p).length, 2);
+  st.players[p].hand = [{ iid: st.nextIid++, cid: 'n_kraken' }];
+  for (const cid of ['n_lalkarz', 'n_herold', 'n_wodz_goblinow']) put(st, cid, p, p === 0 ? 2 : 3).dmg = 99;
+  st = tick(st, p);
+  const kr = Object.values(st.units).find(u => u.cid === 'n_kraken' && u.owner === p);
+  assert.ok(kr && stats(st, kr).atk === 1);
+  assert.equal(Object.values(st.units).filter(u => u.cid === 'n_goblin_wojownik' && u.owner === p).length, 2);
+  assert.ok(Object.values(st.units).some(u => u.owner === p && DB[u.cid].cost === 6 && !DB[u.cid].hidden));
+});
+
+test('Batch4: Runmistrz fixes the element of random elementals only with an all-odd starting deck', () => {
+  let st = started();
+  const p = st.active;
+  st.players[p].startOdd = true;
+  st = playCard(st, p, 'd_runmistrz', { row: homeRow(p), t: { el: 'ziemia' } }).state;
+  assert.equal(st.players[p].fixedElem, 'ziemia');
+  assert.equal(view(st, p).me.startOdd, true);
+  for (let k = 0; k < 3; k++) st = playCard(st, p, 'n_maly_mag', { row: p === 0 ? 2 : 3, t: {} }).state;
+  assert.equal(Object.values(st.units).filter(u => u.owner === p && u.cid === 'e_ziemia_1').length, 3);
+  st.players[p].startOdd = false;
+  st.players[p].fixedElem = undefined;
+  st = playCard(st, p, 'd_runmistrz', { row: homeRow(p), t: { el: 'woda' } }).state;
+  assert.equal(st.players[p].fixedElem, undefined);
 });

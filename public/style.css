@@ -2126,3 +2126,22 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
   background: rgba(70, 40, 10, .92); border: 1px solid #e0a64a; pointer-events: none;
 }
 .coin-chip.choice-chip { min-width: 110px; }
+
+/* Questy dzienne w menu */
+.side-col { display: flex; flex-direction: column; gap: 18px; }
+.quest-col { margin: 0; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+.quest-col h3 { margin: 0; }
+.quest-list { display: flex; flex-direction: column; gap: 10px; }
+.quest { padding: 8px 10px; border-radius: 10px; background: rgba(0, 0, 0, .28); border: 1px solid rgba(224, 166, 74, .35); }
+.quest.mission { border-color: rgba(255, 215, 120, .7); }
+.quest.done { opacity: .6; }
+.quest-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.quest-rew { color: #ffd27a; font-weight: 700; white-space: nowrap; }
+.quest-bar { height: 6px; margin: 6px 0 3px; border-radius: 4px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.quest-bar i { display: block; height: 100%; background: linear-gradient(90deg, #e0a040, #ffd27a); }
+.quest-n { font-size: 11px; opacity: .8; }
+/* Split or steal */
+.sos-box { max-width: 460px; text-align: center; }
+.sos-btns { justify-content: center; gap: 14px; margin: 14px 0 6px; }
+.sos-steal { background: linear-gradient(#7a1f1f, #4a1010); color: #ffe1d6; }
+.sos-timer { font: 700 22px/1 system-ui, sans-serif; color: #ffd27a; margin: 6px 0; }

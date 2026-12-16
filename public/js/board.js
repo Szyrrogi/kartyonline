@@ -93,6 +93,8 @@
       case 'evolve': return [{ type: 'unit', side: 'any' }];
       case 'weteranEcho': return [{ type: 'unit', side: 'friend', weteran: true }];
       case 'summonCopies': return [{ type: 'unit', side: 'friend', maxCost: 5 }];
+      case 'klonista': return isUnit ? [{ type: 'unit', side: 'friend', sameRow: true, optional: true }] : [];
+      case 'runmistrz': return isUnit && V && V.me && V.me.startOdd ? [{ type: 'choice', key: 'el', label: 'Runmistrz: żywioł na resztę gry', options: [['woda', '💧 Woda'], ['ogien', '🔥 Ogień'], ['ziemia', '🪨 Ziemia'], ['powietrze', '🌪 Powietrze']] }] : [];
       case 'shuffleCopies': return [{ type: 'unit', side: 'any' }];
       case 'treser': return isUnit ? [{ type: 'unit', side: 'friend', tag: 'Zwierzę', maxCost: 3, optional: true }] : [];
       case 'zaklinaczBestii': return isUnit ? [{ type: 'unit', side: 'friend', tag: 'Zwierzę', optional: true }] : [];
@@ -158,6 +160,7 @@
     if (step.side === 'friend' && u.owner !== seat) return false;
     if (step.ranged && !u.ranged) return false;
     if (step.tag && !((C.DB[u.cid] && C.DB[u.cid].tags) || []).includes(step.tag)) return false;
+    if (step.sameRow && build && build.row != null && u.row !== build.row) return false;
     if (step.maxCost != null && (!C.DB[u.cid] || C.DB[u.cid].cost > step.maxCost)) return false;
     if (step.weteran && (u.silenced || !C.DB[u.cid] || C.DB[u.cid].trig !== 'death')) return false;
     if (u.ukryty && u.owner !== seat) return false; // Ukrycie: wroga ukryta jednostka nie jest celem

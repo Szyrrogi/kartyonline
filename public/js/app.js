@@ -376,9 +376,17 @@
         break;
       case 'state':
         if (inGame) window.Board.update(m.view, m.events);
+        questEvents(m.events);
         break;
       case 'over':
         if (inGame) window.Board.over(m.view, m.winner, m.you);
+        questGameEnd(m.winner === m.you);
+        break;
+      case 'sos':
+        showSplitSteal(m);
+        break;
+      case 'sosResult':
+        splitStealResult(m);
         break;
       case 'opp_status':
         toast(m.msg);
@@ -394,6 +402,7 @@
 
   function startGame(m, spectate) {
     inGame = true;
+    questCtx = spectate ? null : { seat: m.seat, faction: (findDeck(selectedDeckId()) || {}).faction };
     lobbyMode = null;
     showScreen('game');
     const unwatch = () => send({ t: 'unwatch' });
@@ -538,6 +547,132 @@
   }
 
   // ---------- menu ----------
+  // ---------- questy dzienne (zapis w przeglądarce, reset o północy czasu polskiego) ----------
+  const todayPL = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(new Date());
+  const QUEST_POOL = [
+    ...['fire', 'water', 'earth', 'air'].map(s => ({ id: 'spell_' + s, text: `Zagraj 10 zaklęć: ${R.SCHOOLS[s]}`, goal: 10, reward: 50, ev: 'spell', school: s })),
+    ...['human', 'necro', 'elf', 'dwarf', 'barb', 'nomad'].map(f => ({ id: 'win_' + f, text: `Wygraj 2 gry talią: ${R.FACTIONS[f]}`, goal: 2, reward: 60, win: f })),
+    { id: 'tag_szkielet', text: 'Zagraj 10 szkieletów', goal: 10, reward: 50, ev: 'play', tag: 'Szkielet' },
+    { id: 'tag_pirat', text: 'Zagraj 8 piratów', goal: 8, reward: 50, ev: 'play', tag: 'Pirat' },
+    { id: 'tag_zwierze', text: 'Zagraj 8 zwierząt', goal: 8, reward: 40, ev: 'play', tag: 'Zwierzę' },
+    { id: 'units20', text: 'Zagraj 20 jednostek', goal: 20, reward: 40, ev: 'play' },
+    { id: 'spells15', text: 'Zagraj 15 zaklęć', goal: 15, reward: 50, ev: 'spell' },
+    { id: 'wins3', text: 'Wygraj 3 gry', goal: 3, reward: 60, win: 'any' },
+    { id: 'games4', text: 'Rozegraj 4 gry', goal: 4, reward: 40, game: true },
+  ];
+  const DAILY_MISSION = { id: 'daily', text: 'Misja dnia: wygraj grę lub rozegraj dwie', goal: 2, reward: 50, mission: true };
+  const questDef = (id) => (id === 'daily' ? DAILY_MISSION : QUEST_POOL.find(q => q.id === id));
+  function ensureQuests() {
+    const day = todayPL();
+    if (store.quests && store.quests.date === day && Array.isArray(store.quests.list)) return store.quests;
+    const pool = QUEST_POOL.slice();
+    const list = [];
+    while (list.length < 3 && pool.length) list.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0].id);
+    store.quests = { date: day, list: ['daily', ...list].map(id => ({ id, n: 0, done: false })) };
+    saveStore();
+    return store.quests;
+  }
+  function questAdd(match, inc) {
+    const qs = ensureQuests();
+    let changed = false;
+    for (const q of qs.list) {
+      const d = questDef(q.id);
+      if (!d || q.done) continue;
+      const k = inc(d);
+      if (!k) continue;
+      q.n = Math.min(d.goal, q.n + k);
+      changed = true;
+      if (q.n >= d.goal) {
+        q.done = true;
+        store.gold += d.reward;
+        toast(`Quest ukończony: ${d.text} (+${d.reward} zł)`);
+      }
+    }
+    if (changed) { saveStore(); refreshTop(); renderQuests(); }
+  }
+  let questCtx = null; // { seat, faction } bieżącej gry (bez podglądu)
+  function questEvents(events) {
+    if (!questCtx) return;
+    for (const ev of events || []) {
+      if (ev.seat !== questCtx.seat || (ev.k !== 'play' && ev.k !== 'spell')) continue;
+      const c = DB[ev.cid];
+      if (!c) continue;
+      questAdd(null, (d) => {
+        if (d.ev !== ev.k) return 0;
+        if (d.school && c.school !== d.school) return 0;
+        if (d.tag && !(c.tags || []).includes(d.tag)) return 0;
+        return 1;
+      });
+    }
+  }
+  function questGameEnd(won) {
+    if (!questCtx) return;
+    const f = questCtx.faction;
+    questCtx = null;
+    questAdd(null, (d) => {
+      if (d.mission) return won ? 2 : 1;
+      if (d.game) return 1;
+      if (d.win) return won && (d.win === 'any' || d.win === f) ? 1 : 0;
+      return 0;
+    });
+  }
+  function renderQuests() {
+    const box = $('#quest-list');
+    if (!box) return;
+    const qs = ensureQuests();
+    box.innerHTML = '';
+    for (const q of qs.list) {
+      const d = questDef(q.id);
+      if (!d) continue;
+      const pct = Math.round(100 * q.n / d.goal);
+      box.append(el('div', { class: 'quest' + (q.done ? ' done' : '') + (d.mission ? ' mission' : '') },
+        el('div', { class: 'quest-top' }, el('span', { class: 'quest-text', text: d.text }), el('span', { class: 'quest-rew', text: q.done ? '✓' : `+${d.reward} zł` })),
+        el('div', { class: 'quest-bar' }, el('i', { style: `width:${pct}%` })),
+        el('div', { class: 'quest-n', text: d.mission ? (q.done ? 'Ukończona' : (q.n ? 'Rozegrana 1 gra – jeszcze jedna albo wygrana' : 'Wygraj grę albo rozegraj dwie')) : `${q.n} / ${d.goal}` })));
+    }
+    const r = $('#quest-reset');
+    if (r) r.textContent = 'Nowe questy o północy. Nieukończone przepadają.';
+  }
+
+  // ---------- split or steal po walce ----------
+  let sosId = null;
+  function showSplitSteal(m) {
+    sosId = m.id;
+    let left = Math.round(m.ms / 1000);
+    const timerEl = el('div', { class: 'sos-timer', text: `${left} s` });
+    const info = el('p', { class: 'muted small', text: 'Jeśli nic nie wybierzesz, automatycznie dzielisz.' });
+    const pick = (v) => {
+      if (sosId !== m.id) return;
+      send({ t: 'sosPick', id: m.id, pick: v });
+      btns.remove();
+      info.textContent = v === 'steal' ? 'Wybrałeś: KRADNĘ. Czekasz na przeciwnika…' : 'Wybrałeś: DZIELĘ. Czekasz na przeciwnika…';
+    };
+    const btns = el('div', { class: 'row sos-btns' },
+      el('button', { class: 'btn gold big', text: '🤝 Dzielę', onclick: () => pick('split') }),
+      el('button', { class: 'btn big sos-steal', text: '🗡 Kradnę', onclick: () => pick('steal') }));
+    openModal(el('div', { class: 'sos-box' },
+      el('h3', { text: `Split or steal – pula ${m.pot} złota` }),
+      el('p', { text: `Ty i ${m.opp || 'przeciwnik'} wybieracie jednocześnie. Obaj dzielicie: po ${m.pot / 2} zł. Jeden kradnie: kradnący bierze ${m.pot} zł. Obaj kradniecie: nikt nic nie dostaje.` }),
+      btns, timerEl, info));
+    const iv = setInterval(() => {
+      if (sosId !== m.id) { clearInterval(iv); return; }
+      left = Math.max(0, left - 1);
+      timerEl.textContent = `${left} s`;
+      if (!left) clearInterval(iv);
+    }, 1000);
+  }
+  function splitStealResult(m) {
+    if (sosId !== m.id) return;
+    sosId = null;
+    store.gold += m.gold || 0;
+    saveStore(); refreshTop();
+    const L = { split: 'dzieli', steal: 'kradnie' };
+    openModal(el('div', { class: 'sos-box' },
+      el('h3', { text: m.gold ? `Dostajesz ${m.gold} złota!` : 'Nic nie dostajesz' }),
+      el('p', { text: `Ty: ${L[m.mine]}${m.auto ? ' (automatycznie)' : ''} · przeciwnik: ${L[m.theirs]}` }),
+      el('div', { class: 'row' }, el('button', { class: 'btn gold', text: 'OK', onclick: () => closeModal() }))));
+  }
+
   function refreshMenu() {
     $('#m-name').textContent = store.name;
     $('#m-login').classList.toggle('hidden', isAccount());
@@ -546,6 +681,7 @@
     $('#m-gold').textContent = store.gold;
     $('#m-dust').textContent = store.dust;
     renderLp();
+    renderQuests();
     const sel = $('#default-deck');
     sel.innerHTML = '';
     const list = deckSource();

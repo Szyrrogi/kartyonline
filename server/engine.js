@@ -267,7 +267,7 @@ function stats(st, u) {
   if (c.tower) { const w = st.players[u.owner].wall; return { atk: 0, hp: Math.max(10, w), cur: w,  ranged: false, range: 1, moveAny: false, multi: 1, immuneRanged: true, rycerz: false, kontratak: false, skoczek: false }; }
   const seat = u.owner, row = u.row;
   const all = allUnits(st);
-  let baseHp = c.hp;
+  let baseHp = u.setH != null ? u.setH : c.hp; // kopie 1/1 (Iluzjonista, Lalkarz, Klonista)
   let bonA = 0, bonH = 0;
   const res = {
     ranged: !!c.ranged, range: 1, moveAny: !!c.moveAny, multi: c.multi || 1,
@@ -322,7 +322,7 @@ function stats(st, u) {
   }
 
   let hpMax = baseHp + u.permH + u.eotH + bonH;
-  let atk = c.atk + u.permA + u.eotA + bonA;
+  let atk = (u.setA != null ? u.setA : c.atk) + u.permA + u.eotA + bonA;
   const wet = !!(st.weather[row] && st.weather[row].includes('water'));
   if (wet) { const d = c.wodnik ? (typeof c.wodnik === 'number' ? c.wodnik : 1) : -1; atk += d; hpMax += d; } // woda: -1/-1 (Wodnik N: +N/+N)
   // Suma premii do zdrowia (aury, do końca tury, stałe, Mag Życia, Wodnik w wodzie) – do zasady,
@@ -340,6 +340,7 @@ function costOf(st, seat, cid, inst) {
   const c = DB[cid];
   let cost = c.cost - ((inst && inst.costMod) || 0);
   if (c.fx === 'koxCost') cost -= unitsOf(st, seat).length;
+  if (c.type === 'spell' && st.players[seat].spellDisc) cost -= st.players[seat].spellDisc; // Elfia Adeptka
   return Math.max(0, cost);
 }
 
@@ -416,7 +417,12 @@ function removeDeadOnce(st, ev, dead) {
 function weteranFx(st, seat, fx, row, ev, cid) {
   const owner = st.players[seat];
   if (fx === 'weteranJajo') summonAt(st, seat, mkInst(st, 'c_jajo_pajaka'), row, ev, false);
-  if (fx === 'weteranToken' && cid && DB[DB[cid].token]) summonAt(st, seat, mkInst(st, DB[cid].token), row, ev, false);
+  if (fx === 'weteranToken' && cid && DB[DB[cid].token]) for (let k = 0; k < (DB[cid].tokenN || 1); k++) summonAt(st, seat, mkInst(st, DB[cid].token), row, ev, false);
+  if (fx === 'weteranRandom6') { const c = randomUnitOfCost(st, 6); if (c) summonAt(st, seat, mkInst(st, c.id), row, ev, false); }
+  if (fx === 'weteranHandCopy') {
+    const us = owner.hand.filter(i => DB[i.cid].type === 'unit');
+    if (us.length) { const u = summonAt(st, seat, mkInst(st, us[Math.floor(rand(st) * us.length)].cid), row, ev, false); if (u) { u.setA = 1; u.setH = 1; } }
+  }
   if (fx === 'weteranElem4') summonElemental(st, seat, 4, null, row, ev);
   if (fx === 'weteranWall3') { owner.wall -= 3; if (ev) ev.push({ k: 'wall', seat, n: 3 }); log(st, `Jednorożec rani mur ${owner.name} (3)`); }
   if (fx === 'weteranDraw1') drawCards(st, seat, 1, ev);
@@ -562,6 +568,7 @@ function beginTurn(st, ev) {
   st.turnNo++;
   p.turns++;
   p.maxMana = RULES.maxManaFor(p.turns) + (p.manaBonus || 0); // Kryształ Wichru: stałe dodatkowe kryształy
+  p.playedTurn = 0; p.spellDisc = 0; // liczniki tury (Elfi Wirtuoz, Elfia Adeptka)
   p.mana = p.maxMana;
   for (const u of unitsOf(st, s)) {
     u.sick = false;
@@ -615,6 +622,7 @@ function retreatTchorz(st, seat) {
 
 function endTurn(st, seat, ev) {
   for (const u of allUnits(st)) { u.eotA = 0; u.eotH = 0; u.doubleDmg = false; u.dmg = 0; u.tarczaUsed = false; } // regeneracja na końcu tury (jak w MtG)
+  st.players[seat].spellDisc = 0; // rabat Elfiej Adeptki tylko w tej turze
   for (const i of st.players[seat].hand) if (DB[i.cid].fx === 'rosnacy') i.lvl = Math.min(6, (i.lvl || 1) + 1);
   for (const u of allUnits(st)) if (u.doomEot) { u.dmg = 99999; log(st, `${DB[u.cid].name} spala się (Ognisty Zryw)`); }
   for (const u of unitsOf(st, seat)) if (DB[u.cid].fx === 'energomanta' && st.units[u.uid]) castTowerRandom(st, seat, ev);
@@ -682,6 +690,7 @@ function play(st, seat, a, ev) {
     if (ev) ev.push({ k: 'play', uid: u.uid, cid: u.cid, seat });
     log(st, `${p.name} zagrywa ${def.name}`);
     for (const x of allUnits(st)) if (x.uid !== u.uid && x.owner === seat && x.row === u.row && eff(x).fx === 'totem') x.permA += 1; // Totem Wojenny
+    for (const x of allUnits(st)) if (x.uid !== u.uid && x.owner === seat && eff(x).fx === 'lesnyTancerz') { x.permA += 1; x.permH += 1; } // Leśny Tancerz
     if (def.trig === 'play' && def.fx) {
       // Jednostkę zawsze można wystawić: gdy efekt położenia nie ma celu (np. brak wrogów z dystansem,
       // pusty cmentarz), efekt przepada, a jednostka zostaje na planszy.
@@ -714,9 +723,18 @@ function play(st, seat, a, ev) {
       if (pool.length && p.hand.length < HAND_MAX) p.hand.push(mkInst(st, pool[Math.floor(rand(st) * pool.length)].id));
     }
   } else {
+    p.spellDisc = 0; // rabat Elfiej Adeptki zużyty
     log(st, `${p.name} używa zaklęcia ${def.name}`);
     if (ev) ev.push({ k: 'spell', cid: inst.cid, seat });
+    const tg0 = t.uid != null ? st.units[t.uid] : null;
+    const tRow = tg0 && !isTower(tg0) ? tg0.row : null;
     runFx(st, seat, def.fx, { t, cid: inst.cid }, ev);
+    if (tRow != null) for (const mu of allUnits(st).filter(x => x.row === tRow && x.uid !== t.uid && eff(x).fx === 'lustro')) { // Lustrzany Strażnik
+      const snap = structuredClone(st), evLen = ev ? ev.length : 0;
+      try { runFx(st, seat, def.fx, { t: { ...t, uid: mu.uid }, cid: inst.cid }, ev); log(st, `Lustrzany Strażnik też dostaje: ${def.name}`); }
+      catch (er) { if (!(er instanceof GameError)) throw er; Object.assign(st, snap); if (ev) ev.length = evLen; }
+    }
+    for (const x of allUnits(st)) if (x.owner === seat && eff(x).fx === 'lesnyTancerz') { x.permA += 1; x.permH += 1; } // Leśny Tancerz
     if (!def.hidden) p.gy.push(inst);
     p.spellCosts = (p.spellCosts || []).concat([def.cost]); // Czarodziej Zagłady liczy różne koszty
     // Panda: za każdą Pandę na polu bitwy drugi gracz dostaje kopię zagranego zaklęcia
@@ -727,6 +745,7 @@ function play(st, seat, a, ev) {
     }
     for (const x of allUnits(st)) if (x.owner === seat && DB[x.cid].fx === 'zmij') x.permA += 1;
   }
+  p.playedTurn = (p.playedTurn || 0) + 1; // Elfi Wirtuoz
 }
 
 // Żywioły (arkusz): X = koszt = atak = zdrowie. Przywoływane przez Małego maga (losowy, X=1) i Żywiolubca (żywioł szkoły talii, X=3).
@@ -743,6 +762,7 @@ function summonElemental(st, seat, x, element, row, ev) {
   const p = st.players[seat];
   let el = element;
   if (!el && p.nextElem) { el = p.nextElem; delete p.nextElem; }
+  if (!el && p.fixedElem) el = p.fixedElem; // Runmistrz Żywiołów
   if (!el) el = ELEMS[Math.floor(rand(st) * ELEMS.length)];
   const cid = 'e_' + el + '_' + x;
   if (!DB[cid]) return null;
@@ -923,7 +943,7 @@ function runFx(st, seat, fx, ctx, ev) {
     case 'draw1': drawCards(st, seat, 1, ev); break;
     case 'draw2': drawCards(st, seat, 2 + spellPower(st, seat), ev); break;
     case 'mill2':
-      for (let n = 0; n < 2; n++) { const c = o.deck.pop(); if (!c) break; o.gy.push(c); if (ev) ev.push({ k: 'mill', seat: 1 - seat, cid: c.cid, by: ctx && ctx.uid != null && st.units[ctx.uid] ? st.units[ctx.uid].cid : null }); } // Saper: 2 karty z wierzchu talii przeciwnika
+      for (let n = 0; n < 1; n++) { const c = o.deck.pop(); if (!c) break; o.gy.push(c); if (ev) ev.push({ k: 'mill', seat: 1 - seat, cid: c.cid, by: ctx && ctx.uid != null && st.units[ctx.uid] ? st.units[ctx.uid].cid : null }); } // Saper: 2 karty z wierzchu talii przeciwnika
       break;
     case 'discardOwn': {
       if (!p.hand.length) break;
@@ -989,6 +1009,39 @@ function runFx(st, seat, fx, ctx, ev) {
       if (!inst) break;
       const pick = randomUnitOfCost(st, DB[inst.cid].cost);
       if (pick) summonAt(st, seat, { iid: st.nextIid++, cid: pick.id }, srcRow(st, ctx), ev, false);
+      break;
+    }
+    case 'draw5cost': { // Kurier Karawany: karta za 5 z talii
+      const idx = [...p.deck.keys()].reverse().find(i => DB[p.deck[i].cid].cost === 5);
+      if (idx == null) break;
+      const [inst] = p.deck.splice(idx, 1);
+      if (p.hand.length >= HAND_MAX) p.gy.push(inst); else p.hand.push(inst);
+      if (ev) ev.push({ k: 'draw', seat, iid: inst.iid });
+      break;
+    }
+    case 'wirtuoz': { const me = st.units[ctx.uid]; const n = p.playedTurn || 0; if (me && n) { me.permA += 2 * n; me.permH += 2 * n; } break; }
+    case 'adeptka': p.spellDisc = 2; break;
+    case 'iluzja': { // kopia 1/1 losowej jednostki z talii (talia bez zmian)
+      const us = p.deck.filter(i => DB[i.cid].type === 'unit');
+      if (!us.length) break;
+      const u = summonAt(st, seat, mkInst(st, us[Math.floor(rand(st) * us.length)].cid), srcRow(st, ctx), ev, false);
+      if (u) { u.setA = 1; u.setH = 1; }
+      break;
+    }
+    case 'klonista': {
+      if (t.uid == null) break;
+      const tg = friendUnit(st, seat, t.uid);
+      const me = st.units[ctx.uid];
+      if (isTower(tg) || tg.uid === ctx.uid || (me && tg.row !== me.row)) fail('Wybierz swoją jednostkę z tego rzędu');
+      const u = summonAt(st, seat, mkInst(st, tg.cid), tg.row, ev, false);
+      if (u) { u.setA = 1; u.setH = 1; }
+      break;
+    }
+    case 'runmistrz': {
+      if (!p.startOdd) break;
+      if (!ELEMS.includes(t.el)) fail('Wybierz żywioł');
+      p.fixedElem = t.el;
+      log(st, `Runmistrz: losowe żywiołaki ${p.name} mają teraz żywioł: ${t.el}`);
       break;
     }
     case 'summonCheapest': { // Werbownik
@@ -1677,7 +1730,7 @@ function view(st, seat) {
       name: me.name,
       hand: me.hand.map(i => ({ iid: i.iid, cid: i.cid, orb: !!i.orb, cost: costOf(st, seat, i.cid, i), lvl: i.lvl })),
       deck: me.deck.length, gy: me.gy.map(i => i.cid), gyRev: me.gy.map(i => i.revives || 0),
-      mana: me.mana, coins: me.coins, maxMana: me.maxMana, wall: me.wall,
+      mana: me.mana, coins: me.coins, maxMana: me.maxMana, wall: me.wall, startOdd: !!me.startOdd,
       mullLeft: me.mullLeft, keep: me.keep, orb: me.orb, powerCost: powerCost(me), sp: spellPower(st, seat),
     },
     opp: {

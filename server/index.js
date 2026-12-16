@@ -228,6 +228,34 @@ function broadcast(m, events) {
   for (const [sp, seat] of m.spectators) send(sp.ws, { t: 'state', view: spectatorView(m.state, seat), events: events || [] });
 }
 
+// Split or steal po walce: pula 20 złota. Obaj dzielą = po 10; jeden kradnie = 20 dla niego;
+// obaj kradną = nikt nic. Kto nie wybierze w czasie, ma automatycznie "dziel".
+const SOS_POT = 20, SOS_MS = 15000;
+function startSplitSteal(m) {
+  if (!m.players.some(p => !p.bot)) return;
+  const g = { id: crypto.randomBytes(6).toString('hex'), players: m.players, picks: [null, null], done: false };
+  m.players.forEach((p, seat) => { if (p.bot) g.picks[seat] = Math.random() < 0.7 ? 'split' : 'steal'; });
+  g.timer = setTimeout(() => resolveSplitSteal(g), SOS_MS);
+  m.players.forEach((p, seat) => {
+    if (p.bot) return;
+    p.sos = g;
+    send(p.ws, { t: 'sos', id: g.id, pot: SOS_POT, ms: SOS_MS, opp: m.players[1 - seat].name });
+  });
+}
+function resolveSplitSteal(g) {
+  if (g.done) return;
+  g.done = true;
+  clearTimeout(g.timer);
+  const pk = g.picks.map(x => x || 'split');
+  const gold = pk[0] === 'split' && pk[1] === 'split' ? [SOS_POT / 2, SOS_POT / 2]
+    : pk[0] === 'steal' && pk[1] === 'steal' ? [0, 0]
+    : pk.map(x => (x === 'steal' ? SOS_POT : 0));
+  g.players.forEach((p, seat) => {
+    if (p.sos === g) p.sos = null;
+    if (!p.bot) send(p.ws, { t: 'sosResult', id: g.id, mine: pk[seat], theirs: pk[1 - seat], gold: gold[seat], auto: !g.picks[seat] });
+  });
+}
+
 function finish(m) {
   if (m.done) return;
   m.done = true;
@@ -244,6 +272,7 @@ function finish(m) {
   m.spectators.clear();
   matches.delete(m.id);
   if (m.ranked && m.state.winner != null) settleRanked(m);
+  startSplitSteal(m);
   for (const p of m.players) presenceChanged(p);
 }
 
@@ -581,6 +610,16 @@ function handle(ws, msg, getMe, setMe) {
     const key = String(msg.key || '').slice(0, 20);
     if (!EMOTES.includes(key)) return;
     broadcastEmote(m, p.seat, key);
+    return;
+  }
+
+  if (msg.t === 'sosPick') {
+    const g = p.sos;
+    if (!g || g.done || g.id !== msg.id) return;
+    const seat = g.players.indexOf(p);
+    if (seat < 0 || g.picks[seat]) return;
+    g.picks[seat] = msg.pick === 'steal' ? 'steal' : 'split';
+    if (g.picks.every(Boolean)) resolveSplitSteal(g);
     return;
   }
 
